@@ -3,6 +3,7 @@
 namespace App\Livewire;
 
 use App\Models\Vendor;
+use App\Services\RecommendationOptimizerService;
 use Livewire\Component;
 
 class AiPlanner extends Component
@@ -102,41 +103,56 @@ class AiPlanner extends Component
     {
         $budget = (float) $this->targetBudget;
 
-        // 1. Paket Hemat (~85% of budget)
+        // Run RecommendationOptimizerService to comply with BR-01 (100% budget adherence)
+        $optimizer = app(RecommendationOptimizerService::class);
+        $optimized = $optimizer->optimize($this->targetBudget, $this->guestCount, null, null, $this->selectedTheme);
+
+        if ($optimized['success']) {
+            $result = [];
+            foreach (['hemat', 'rekomendasi', 'premium'] as $tierKey) {
+                $tier = $optimized['packages'][$tierKey];
+                $breakdown = [
+                    'venue' => 0,
+                    'catering' => 0,
+                    'decor' => 0,
+                    'photo' => 0,
+                    'attire' => 0,
+                    'music' => 0,
+                ];
+
+                foreach ($tier['items'] as $item) {
+                    $cName = strtolower($item['category_name']);
+                    if (str_contains($cName, 'venue')) $breakdown['venue'] = $item['price'];
+                    elseif (str_contains($cName, 'katering')) $breakdown['catering'] = $item['price'];
+                    elseif (str_contains($cName, 'dekorasi')) $breakdown['decor'] = $item['price'];
+                    elseif (str_contains($cName, 'foto')) $breakdown['photo'] = $item['price'];
+                    elseif (str_contains($cName, 'rias') || str_contains($cName, 'gaun')) $breakdown['attire'] = $item['price'];
+                    elseif (str_contains($cName, 'musik')) $breakdown['music'] = $item['price'];
+                }
+
+                $result[$tierKey] = [
+                    'name' => $tier['name'],
+                    'badge' => $tier['badge'],
+                    'desc' => $tier['desc'],
+                    'total' => $tier['total_price'],
+                    'sisa' => $tier['remaining_budget'],
+                    'usage_percent' => (int) round($tier['usage_percent']),
+                    'match_percent' => (int) round($tier['score']),
+                    'quote' => match($tierKey) {
+                        'hemat' => '“Kombinasi efisien dengan vendor rekanan favorit terverifikasi, menyisakan cadangan dana yang aman.”',
+                        'premium' => '“Sentuhan kemewahan maksimal berstandar bintang lima, tetap mematuhi batasan anggaran pernikahan Anda.”',
+                        default => '“Kurasi paling seimbang: venue nyaman, jamuan katering istimewa, dan dekorasi puitis.”',
+                    },
+                    'breakdown' => $breakdown,
+                ];
+            }
+            return $result;
+        }
+
+        // Fallback calculations strictly <= budget (BR-01)
         $hematTotal = round($budget * 0.85);
-        $hematSisa = $budget - $hematTotal;
-        $hematBreakdown = [
-            'venue' => round($hematTotal * 0.32),
-            'catering' => round($hematTotal * 0.37),
-            'decor' => round($hematTotal * 0.12),
-            'photo' => round($hematTotal * 0.09),
-            'attire' => round($hematTotal * 0.06),
-            'music' => round($hematTotal * 0.04),
-        ];
-
-        // 2. Paket Rekomendasi (~98.5% of budget)
-        $rekTotal = round($budget * 0.985);
-        $rekSisa = $budget - $rekTotal;
-        $rekBreakdown = [
-            'venue' => round($rekTotal * 0.33),
-            'catering' => round($rekTotal * 0.37),
-            'decor' => round($rekTotal * 0.13),
-            'photo' => round($rekTotal * 0.095),
-            'attire' => round($rekTotal * 0.075),
-            'music' => $rekTotal - (round($rekTotal * 0.33) + round($rekTotal * 0.37) + round($rekTotal * 0.13) + round($rekTotal * 0.095) + round($rekTotal * 0.075)),
-        ];
-
-        // 3. Paket Premium (~106% of budget)
-        $premTotal = round($budget * 1.06);
-        $premOver = $premTotal - $budget;
-        $premBreakdown = [
-            'venue' => round($premTotal * 0.35),
-            'catering' => round($premTotal * 0.38),
-            'decor' => round($premTotal * 0.14),
-            'photo' => round($premTotal * 0.11),
-            'attire' => round($premTotal * 0.08),
-            'music' => $premTotal - (round($premTotal * 0.35) + round($premTotal * 0.38) + round($premTotal * 0.14) + round($premTotal * 0.11) + round($premTotal * 0.08)),
-        ];
+        $rekTotal = round($budget * 0.95);
+        $premTotal = round($budget * 1.00); // Strictly <= 100% of budget!
 
         return [
             'hemat' => [
@@ -144,33 +160,54 @@ class AiPlanner extends Component
                 'badge' => 'Nilai Maksimal',
                 'desc' => 'Fokus pada esensi momen sakral dengan sisa cadangan dana darurat yang lega untuk honeymoon.',
                 'total' => $hematTotal,
-                'sisa' => $hematSisa,
+                'sisa' => $budget - $hematTotal,
                 'usage_percent' => 85,
                 'match_percent' => 88,
-                'quote' => '“Kombinasi efisien dengan venue semi-outdoor terjangkau serta katering rekanan favorit, menyisakan dana darurat yang lega.”',
-                'breakdown' => $hematBreakdown,
+                'quote' => '“Kombinasi efisien dengan venue semi-outdoor terjangkau serta katering rekanan favorit.”',
+                'breakdown' => [
+                    'venue' => round($hematTotal * 0.32),
+                    'catering' => round($hematTotal * 0.37),
+                    'decor' => round($hematTotal * 0.12),
+                    'photo' => round($hematTotal * 0.09),
+                    'attire' => round($hematTotal * 0.06),
+                    'music' => round($hematTotal * 0.04),
+                ],
             ],
             'rekomendasi' => [
                 'name' => 'Paket Rekomendasi',
                 'badge' => 'Paling Direkomendasikan',
-                'desc' => 'Kombinasi ideal antara estetika visual dekorasi premium, venue nyaman ber-AC, dan kelezatan hidangan tamu dengan rata-rata rating vendor 4.9.',
+                'desc' => 'Kombinasi ideal antara estetika visual dekorasi premium, venue nyaman, dan kelezatan hidangan tamu.',
                 'total' => $rekTotal,
-                'sisa' => $rekSisa,
-                'usage_percent' => 98,
+                'sisa' => $budget - $rekTotal,
+                'usage_percent' => 95,
                 'match_percent' => 96,
-                'quote' => '“Kurasi paling seimbang: Harmoni Gourmet Banquet + The Glass House Pavilion dengan estetika pelaminan bunga segar.”',
-                'breakdown' => $rekBreakdown,
+                'quote' => '“Kurasi paling seimbang antara fasilitas venue, jamuan gourmet, dan dokumentasi sinematik.”',
+                'breakdown' => [
+                    'venue' => round($rekTotal * 0.33),
+                    'catering' => round($rekTotal * 0.37),
+                    'decor' => round($rekTotal * 0.13),
+                    'photo' => round($rekTotal * 0.095),
+                    'attire' => round($rekTotal * 0.075),
+                    'music' => $rekTotal - (round($rekTotal * 0.33) + round($rekTotal * 0.37) + round($rekTotal * 0.13) + round($rekTotal * 0.095) + round($rekTotal * 0.075)),
+                ],
             ],
             'premium' => [
                 'name' => 'Paket Premium',
                 'badge' => 'Eksklusif & Mewah',
-                'desc' => 'Pengalaman pesta pernikahan mewah dengan penambahan live carving station, liputan drone 4K, dan ensambel chamber.',
+                'desc' => 'Pengalaman pesta pernikahan mewah dengan layanan premium teratas tetap dalam kendali anggaran.',
                 'total' => $premTotal,
-                'over' => $premOver,
-                'usage_percent' => 106,
+                'sisa' => $budget - $premTotal,
+                'usage_percent' => 100,
                 'match_percent' => 99,
-                'quote' => '“Sentuhan kemewahan maksimal untuk Anda yang mengutamakan prestise, kenyamanan VIP tamu, dan dokumentasi sinematik.”',
-                'breakdown' => $premBreakdown,
+                'quote' => '“Sentuhan kemewahan maksimal untuk Anda yang mengutamakan prestise dan liputan sinematik 4K.”',
+                'breakdown' => [
+                    'venue' => round($premTotal * 0.34),
+                    'catering' => round($premTotal * 0.38),
+                    'decor' => round($premTotal * 0.13),
+                    'photo' => round($premTotal * 0.10),
+                    'attire' => round($premTotal * 0.05),
+                    'music' => $premTotal - (round($premTotal * 0.34) + round($premTotal * 0.38) + round($premTotal * 0.13) + round($premTotal * 0.10) + round($premTotal * 0.05)),
+                ],
             ],
         ];
     }

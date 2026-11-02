@@ -35,4 +35,18 @@ return [
         ],
     ],
 
+    'midtrans' => [
+        'server_key' => env('MIDTRANS_SERVER_KEY', 'SB-Mid-server-demo'),
+        'client_key' => env('MIDTRANS_CLIENT_KEY', 'SB-Mid-client-demo'),
+        'is_production' => env('MIDTRANS_IS_PRODUCTION', false),
+        'is_sanitized' => true,
+        'is_3ds' => true,
+    ],
+
+    'llm' => [
+        'provider' => env('LLM_PROVIDER', 'gemini'), // gemini, openai, mock
+        'api_key' => env('LLM_API_KEY', ''),
+        'model' => env('LLM_MODEL', 'gemini-1.5-flash'),
+    ],
+
 ];

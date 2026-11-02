@@ -11,6 +11,8 @@ return new class extends Migration
         Schema::create('reviews', function (Blueprint $table) {
             $table->id();
             $table->foreignId('vendor_id')->constrained('vendors')->onDelete('cascade');
+            $table->foreignId('order_item_id')->nullable()->constrained('order_items')->nullOnDelete();
+            $table->foreignId('user_id')->nullable()->constrained('users')->nullOnDelete();
             $table->string('author_name');
             $table->string('couple_names')->nullable();
             $table->string('role_label')->nullable();
@@ -27,3 +29,4 @@ return new class extends Migration
         Schema::dropIfExists('reviews');
     }
 };
+

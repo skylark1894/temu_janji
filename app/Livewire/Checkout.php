@@ -2,9 +2,12 @@
 
 namespace App\Livewire;
 
-use App\Models\Vendor;
-use App\Models\ServicePackage;
+use App\Models\Category;
 use App\Models\Order;
+use App\Models\OrderItem;
+use App\Models\ServicePackage;
+use App\Models\Vendor;
+use App\Services\MidtransService;
 use Livewire\Component;
 
 class Checkout extends Component
@@ -36,12 +39,14 @@ class Checkout extends Component
     public $serviceFee = 0; // Free for Temu Janji escrow
     
     // Payment
-    public $paymentMethod = 'va'; // va, qris, transfer, cc
+    public $paymentMethod = 'midtrans'; // midtrans, va, qris
     public $agreed = true;
 
     // Modal State
     public $isSuccessModalOpen = false;
     public $confirmedOrder = null;
+    public $snapToken = null;
+    public $snapRedirectUrl = null;
 
     protected $rules = [
         'groomName' => 'required|min:3',
@@ -123,7 +128,7 @@ class Checkout extends Component
         return $this->totalAmount - $this->dpAmount;
     }
 
-    public function submitOrder()
+    public function submitOrder(MidtransService $midtrans)
     {
         $this->validate();
 
@@ -131,6 +136,7 @@ class Checkout extends Component
 
         $order = Order::create([
             'order_number' => $orderNumber,
+            'user_id' => auth()->id(),
             'groom_name' => $this->groomName,
             'bride_name' => $this->brideName,
             'email' => $this->email,
@@ -149,10 +155,29 @@ class Checkout extends Component
             'service_fee' => $this->serviceFee,
             'total_amount' => $this->totalAmount,
             'dp_amount' => $this->dpAmount,
+            'remaining_amount' => $this->sisaAmount,
             'payment_method' => $this->paymentMethod,
-            'status' => 'confirmed',
+            'status' => 'pending',
             'notes' => $this->notes,
         ]);
+
+        // If this order is linked to a single vendor package
+        if ($this->vendorId && $this->packageId) {
+            $pkg = ServicePackage::find($this->packageId);
+            OrderItem::create([
+                'order_id' => $order->id,
+                'vendor_id' => $this->vendorId,
+                'service_package_id' => $this->packageId,
+                'category_id' => $pkg?->category_id,
+                'price' => $pkg?->price ?? $this->packagePrice,
+                'status' => 'pending',
+            ]);
+        }
+
+        // Generate Midtrans Snap Token
+        $snapResult = $midtrans->createSnapToken($order, 'dp');
+        $this->snapToken = $snapResult['token'] ?? null;
+        $this->snapRedirectUrl = $snapResult['redirect_url'] ?? null;
 
         $this->confirmedOrder = $order;
         $this->isSuccessModalOpen = true;
@@ -205,6 +230,8 @@ class Checkout extends Component
 
         return view('livewire.checkout', [
             'breakdownVendors' => $breakdownVendors,
+            'snapToken' => $this->snapToken,
+            'snapRedirectUrl' => $this->snapRedirectUrl,
         ])->layout('components.layouts.app', [
             'title' => 'Konfirmasi Pesanan & Checkout - Temu Janji'
         ]);

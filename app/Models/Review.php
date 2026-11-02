@@ -20,4 +20,14 @@ class Review extends Model
     {
         return $this->belongsTo(Vendor::class);
     }
+
+    public function orderItem(): BelongsTo
+    {
+        return $this->belongsTo(OrderItem::class);
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
 }

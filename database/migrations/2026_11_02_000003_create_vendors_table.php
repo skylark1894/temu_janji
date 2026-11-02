@@ -10,9 +10,11 @@ return new class extends Migration
     {
         Schema::create('vendors', function (Blueprint $table) {
             $table->id();
+            $table->foreignId('user_id')->nullable()->constrained('users')->nullOnDelete();
+            $table->foreignId('category_id')->nullable()->constrained('categories')->nullOnDelete();
             $table->string('name');
             $table->string('slug')->unique();
-            $table->string('category');
+            $table->string('category')->nullable(); // String alias for UI/legacy
             $table->string('city');
             $table->decimal('rating', 3, 2)->default(5.0);
             $table->unsignedInteger('reviews_count')->default(0);
@@ -27,6 +29,8 @@ return new class extends Migration
             $table->json('themes')->nullable();
             $table->json('features')->nullable();
             $table->boolean('is_featured')->default(false);
+            $table->string('status')->default('active'); // pending, active, suspended
+            $table->decimal('commission_rate', 5, 2)->default(10.00);
             $table->timestamps();
         });
     }
@@ -36,3 +40,4 @@ return new class extends Migration
         Schema::dropIfExists('vendors');
     }
 };
+
