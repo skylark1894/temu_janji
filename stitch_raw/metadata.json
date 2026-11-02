@@ -1,0 +1,113 @@
+{
+  "screens": [
+    {
+      "name": "projects/18298776614424144306/screens/3f7477d753a148c3a532dceaf54ba2bd",
+      "title": "Konfirmasi Pesanan & Checkout - Temu Janji",
+      "screenshot": {
+        "name": "projects/18298776614424144306/screens/3f7477d753a148c3a532dceaf54ba2bd/fileEntries/screenshot",
+        "downloadUrl": "https://stitch.googleapis.com/v1/projects/18298776614424144306/files/screenshot_00065f0db02063d805c2ffd0a62f13d4:download",
+        "mimeType": "image/png"
+      },
+      "htmlCode": {
+        "name": "projects/18298776614424144306/screens/3f7477d753a148c3a532dceaf54ba2bd/fileEntries/html",
+        "downloadUrl": "https://stitch.googleapis.com/v1/projects/18298776614424144306/files/3f7477d753a148c3a532dceaf54ba2bd:download",
+        "mimeType": "text/html"
+      },
+      "width": "2560",
+      "height": "6956",
+      "deviceType": "DESKTOP"
+    },
+    {
+      "name": "projects/18298776614424144306/screens/8618d1ca2d6148bbb3dd51e5fcd546d4",
+      "title": "Detail Layanan - Harmoni Gourmet Banquet - Temu Janji",
+      "screenshot": {
+        "name": "projects/18298776614424144306/screens/8618d1ca2d6148bbb3dd51e5fcd546d4/fileEntries/screenshot",
+        "downloadUrl": "https://stitch.googleapis.com/v1/projects/18298776614424144306/files/screenshot_00065f0de4625e9c02a9af82d1106868:download",
+        "mimeType": "image/png"
+      },
+      "htmlCode": {
+        "name": "projects/18298776614424144306/screens/8618d1ca2d6148bbb3dd51e5fcd546d4/fileEntries/html",
+        "downloadUrl": "https://stitch.googleapis.com/v1/projects/18298776614424144306/files/8618d1ca2d6148bbb3dd51e5fcd546d4:download",
+        "mimeType": "text/html"
+      },
+      "width": "2560",
+      "height": "5302",
+      "deviceType": "DESKTOP"
+    },
+    {
+      "name": "projects/18298776614424144306/screens/8b3361dc927a483da12ee8cc61ea7787",
+      "title": "AI Planner - Temu Janji",
+      "screenshot": {
+        "name": "projects/18298776614424144306/files/10260650937739586156",
+        "downloadUrl": "https://stitch.googleapis.com/v1/projects/18298776614424144306/files/10260650937739586156:download",
+        "mimeType": "image/jpeg"
+      },
+      "htmlCode": {
+        "name": "projects/18298776614424144306/files/15960131964341042785",
+        "downloadUrl": "https://stitch.googleapis.com/v1/projects/18298776614424144306/files/15960131964341042785:download",
+        "mimeType": "text/html"
+      },
+      "width": "2560",
+      "height": "8790",
+      "deviceType": "DESKTOP"
+    },
+    {
+      "name": "projects/18298776614424144306/screens/4b1f819664f648fbb298bb03ad967096",
+      "title": "Katalog Vendor - Temu Janji",
+      "screenshot": {
+        "name": "projects/18298776614424144306/screens/4b1f819664f648fbb298bb03ad967096/fileEntries/screenshot",
+        "downloadUrl": "https://stitch.googleapis.com/v1/projects/18298776614424144306/files/screenshot_00065f0dc7bf1913022d5a3e14079a5f:download",
+        "mimeType": "image/png"
+      },
+      "htmlCode": {
+        "name": "projects/18298776614424144306/screens/4b1f819664f648fbb298bb03ad967096/fileEntries/html",
+        "downloadUrl": "https://stitch.googleapis.com/v1/projects/18298776614424144306/files/4b1f819664f648fbb298bb03ad967096:download",
+        "mimeType": "text/html"
+      },
+      "width": "2560",
+      "height": "4356",
+      "deviceType": "DESKTOP"
+    },
+    {
+      "name": "projects/18298776614424144306/screens/8144799712388444652",
+      "title": "Temu Janji Golden Monogram Logo.png",
+      "screenshot": {
+        "name": "projects/18298776614424144306/files/8144799712388445419",
+        "downloadUrl": "https://stitch.googleapis.com/v1/projects/18298776614424144306/files/8144799712388445419:download",
+        "mimeType": "image/png"
+      },
+      "htmlCode": {},
+      "width": "1254",
+      "height": "1254"
+    },
+    {
+      "name": "projects/18298776614424144306/screens/06b6335881fe490f91d91a1371a560ab",
+      "title": "Soft, serene, elegant wedding photography of an aesthetic arched floral installation with muted white roses, baby's breath, delicate ivory fabric draping, soft warm daylight, minimalist luxury wedding editorial, muted creamy tones, high aesthetic quality",
+      "screenshot": {
+        "name": "projects/18298776614424144306/screens/06b6335881fe490f91d91a1371a560ab/fileEntries/screenshot",
+        "downloadUrl": "https://stitch.googleapis.com/v1/projects/18298776614424144306/files/screenshot_00065eb7c4191ef8053b7325e01a7470:download",
+        "mimeType": "image/png"
+      },
+      "htmlCode": {},
+      "width": "1200",
+      "height": "896"
+    },
+    {
+      "name": "projects/18298776614424144306/screens/1bd5f9795a8f4d73b8e2e4e511c2ade1",
+      "title": "Beranda - Temu Janji",
+      "screenshot": {
+        "name": "projects/18298776614424144306/files/5797188102733267526",
+        "downloadUrl": "https://stitch.googleapis.com/v1/projects/18298776614424144306/files/5797188102733267526:download",
+        "mimeType": "image/jpeg"
+      },
+      "htmlCode": {
+        "name": "projects/18298776614424144306/files/13956733161587036860",
+        "downloadUrl": "https://stitch.googleapis.com/v1/projects/18298776614424144306/files/13956733161587036860:download",
+        "mimeType": "text/html"
+      },
+      "width": "2560",
+      "height": "9068",
+      "deviceType": "DESKTOP"
+    }
+  ]
+}
