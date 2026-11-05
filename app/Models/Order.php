@@ -57,4 +57,29 @@ class Order extends Model
     {
         return 'Rp ' . number_format($this->remaining_amount ?: ($this->total_amount - $this->dp_amount), 0, ',', '.');
     }
+
+    public function getCoupleNameAttribute(): string
+    {
+        return trim($this->groom_name . ' & ' . $this->bride_name) ?: 'Pasangan Pengantin';
+    }
+
+    public function getWeddingDateAttribute()
+    {
+        return $this->event_date;
+    }
+
+    public function getVenueNameAttribute(): string
+    {
+        return $this->event_location ?? 'Ballroom';
+    }
+
+    public function getTotalPriceAttribute()
+    {
+        return $this->total_amount;
+    }
+
+    public function getDownPaymentAttribute()
+    {
+        return $this->dp_amount;
+    }
 }

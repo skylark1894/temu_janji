@@ -477,4 +477,46 @@
             </div>
         </div>
     </section>
+
+    <!-- 7. MITRA & VENDOR PARTNERSHIP CTA BANNER -->
+    <section class="w-full bg-[#fcf9f2] py-16 px-6 lg:px-12 border-t border-secondary-container/60">
+        <div class="max-w-7xl mx-auto rounded-3xl p-8 sm:p-12 lg:p-16 bg-surface-container-low border border-outline-variant/30 relative overflow-hidden flex flex-col lg:flex-row items-center justify-between gap-10 shadow-sm">
+            <div class="max-w-2xl space-y-4">
+                <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-secondary-container text-on-secondary-container">
+                    <span class="material-symbols-outlined text-sm text-primary">handshake</span>
+                    <span class="font-label-sm text-xs uppercase tracking-widest font-semibold">Kemitraan Vendor Terpercaya</span>
+                </div>
+                <h2 class="font-display-lg text-2xl sm:text-3xl lg:text-4xl text-on-surface font-serif tracking-tight">
+                    Tumbuhkan Usaha Pernikahan Anda Bersama Mitra Temu Janji
+                </h2>
+                <p class="font-body-md text-on-surface-variant leading-relaxed">
+                    Dapatkan calon pengantin terverifikasi setiap hari. Atur katalog layanan, proteksi pembayaran uang muka dengan sistem Escrow otomatis, dan kelola ketersediaan jadwal tanpa resiko bentrok jadwal.
+                </p>
+                <div class="flex flex-wrap items-center gap-6 pt-2 text-sm text-on-surface-variant font-medium">
+                    <div class="flex items-center gap-2">
+                        <span class="material-symbols-outlined text-emerald-600 text-lg">verified</span>
+                        <span>Garansi Escrow Resmi</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="material-symbols-outlined text-emerald-600 text-lg">calendar_month</span>
+                        <span>Kalender Anti Double-Booking</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="material-symbols-outlined text-emerald-600 text-lg">receipt_long</span>
+                        <span>Faktur & Pencairan Cepat</span>
+                    </div>
+                </div>
+            </div>
+            <div class="flex flex-col sm:flex-row lg:flex-col gap-3 shrink-0 w-full lg:w-auto">
+                <a href="{{ route('mitra.dashboard') }}" class="px-8 py-3.5 rounded-xl bg-primary text-on-primary font-semibold text-center hover:bg-neutral-800 transition-all shadow-md flex items-center justify-center gap-2">
+                    <span class="material-symbols-outlined text-sm">storefront</span>
+                    <span>Masuk Portal Mitra</span>
+                </a>
+                <a href="{{ route('mitra.langganan') }}" class="px-8 py-3.5 rounded-xl bg-surface-container-lowest border border-outline-variant/40 text-on-surface font-semibold text-center hover:bg-surface-container transition-colors flex items-center justify-center gap-2">
+                    <span class="material-symbols-outlined text-sm">loyalty</span>
+                    <span>Lihat Paket Kemitraan</span>
+                </a>
+            </div>
+        </div>
+    </section>
 </div>

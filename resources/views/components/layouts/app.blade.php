@@ -147,16 +147,20 @@
             </nav>
 
             <!-- Right CTAs -->
-            <div class="flex items-center gap-4 shrink-0">
-                <a href="{{ route('vendor.catalog') }}" class="hidden sm:inline-flex items-center justify-center px-5 py-2.5 rounded-full border border-primary text-primary font-label-md text-label-md hover:bg-surface-container-low transition-colors duration-200">
+            <div class="flex items-center gap-3 shrink-0">
+                <a href="{{ route('mitra.dashboard') }}" class="hidden lg:inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-secondary-container/80 text-on-secondary-container font-label-md text-xs font-semibold hover:bg-secondary-container transition-colors duration-200" title="Akses Dashboard Mitra & Vendor">
+                    <span class="material-symbols-outlined text-[16px] text-primary">storefront</span>
+                    <span>Portal Mitra</span>
+                </a>
+                <a href="{{ route('vendor.catalog') }}" class="hidden sm:inline-flex items-center justify-center px-4 py-2 rounded-full border border-primary text-primary font-label-md text-sm hover:bg-surface-container-low transition-colors duration-200">
                     Jelajah Vendor
                 </a>
-                <a href="{{ route('ai-planner') }}" class="inline-flex items-center justify-center px-6 py-2.5 rounded-full bg-primary text-on-primary font-label-md text-label-md hover:bg-neutral-800 transition-colors shadow-sm duration-200">
+                <a href="{{ route('ai-planner') }}" class="inline-flex items-center justify-center px-5 py-2 rounded-full bg-primary text-on-primary font-label-md text-sm hover:bg-neutral-800 transition-colors shadow-sm duration-200">
                     Rancang AI
                 </a>
-                <div class="w-9 h-9 rounded-full bg-surface-container-high border border-secondary-container flex items-center justify-center shrink-0 cursor-pointer hover:bg-surface-container transition-colors" title="Akun Pengantin">
-                    <span class="material-symbols-outlined text-primary text-[19px]">favorite</span>
-                </div>
+                <a href="{{ route('mitra.dashboard') }}" class="w-9 h-9 rounded-full bg-surface-container-high border border-secondary-container flex items-center justify-center shrink-0 cursor-pointer hover:bg-surface-container transition-colors" title="Masuk Portal Mitra">
+                    <span class="material-symbols-outlined text-primary text-[19px]">account_circle</span>
+                </a>
             </div>
         </div>
     </header>
