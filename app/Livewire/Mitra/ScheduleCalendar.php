@@ -6,6 +6,7 @@ use App\Models\Order;
 use App\Models\Vendor;
 use App\Models\VendorAvailability;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Auth;
 use Livewire\Component;
 
 class ScheduleCalendar extends Component
@@ -22,7 +23,9 @@ class ScheduleCalendar extends Component
 
     public function mount()
     {
-        $vendor = Vendor::first();
+        $user = Auth::user();
+        $vendor = $user?->vendor ?? ($user?->isAdmin() ? Vendor::first() : null);
+
         $this->vendorId = $vendor ? $vendor->id : null;
         $this->currentYear = (int)now()->year;
         $this->currentMonth = (int)now()->month;
@@ -44,7 +47,8 @@ class ScheduleCalendar extends Component
 
     public function toggleDate($dateString)
     {
-        $vendor = Vendor::find($this->vendorId) ?? Vendor::first();
+        $user = Auth::user();
+        $vendor = $user?->vendor ?? ($this->vendorId ? Vendor::find($this->vendorId) : ($user?->isAdmin() ? Vendor::first() : null));
         if (!$vendor) return;
 
         $existing = VendorAvailability::where('vendor_id', $vendor->id)
@@ -75,7 +79,8 @@ class ScheduleCalendar extends Component
 
     public function render()
     {
-        $vendor = Vendor::find($this->vendorId) ?? Vendor::first();
+        $user = Auth::user();
+        $vendor = $user?->vendor ?? ($this->vendorId ? Vendor::find($this->vendorId) : ($user?->isAdmin() ? Vendor::first() : null));
 
         $startOfMonth = Carbon::createFromDate($this->currentYear, $this->currentMonth, 1);
         $endOfMonth = $startOfMonth->copy()->endOfMonth();
@@ -89,12 +94,17 @@ class ScheduleCalendar extends Component
                 return Carbon::parse($item->date)->toDateString();
             });
 
-        // Also fetch actual client orders in this month
-        $ordersThisMonth = Order::whereBetween('event_date', [$startOfMonth->toDateString(), $endOfMonth->toDateString()])
-            ->get()
-            ->keyBy(function ($item) {
-                return Carbon::parse($item->event_date)->toDateString();
-            });
+        // Also fetch actual client orders in this month for this vendor
+        $ordersThisMonth = Order::where(function($q) use ($vendor) {
+            if ($vendor) {
+                $q->where('vendor_id', $vendor->id)
+                  ->orWhereHas('items', fn($itemQ) => $itemQ->where('vendor_id', $vendor->id));
+            }
+        })->whereBetween('event_date', [$startOfMonth->toDateString(), $endOfMonth->toDateString()])
+          ->get()
+          ->keyBy(function ($item) {
+              return Carbon::parse($item->event_date)->toDateString();
+          });
 
         $bookedDaysCount = $ordersThisMonth->count();
 

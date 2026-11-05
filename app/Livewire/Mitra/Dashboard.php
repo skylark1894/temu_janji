@@ -6,6 +6,7 @@ use App\Models\Order;
 use App\Models\ServicePackage;
 use App\Models\Vendor;
 use App\Models\VendorAvailability;
+use Illuminate\Support\Facades\Auth;
 use Livewire\Component;
 
 class Dashboard extends Component
@@ -14,24 +15,35 @@ class Dashboard extends Component
 
     public function mount()
     {
-        $vendor = Vendor::first();
+        $user = Auth::user();
+        $vendor = $user?->vendor ?? ($user?->isAdmin() ? Vendor::first() : null);
         $this->vendorId = $vendor ? $vendor->id : null;
     }
 
     public function render()
     {
-        $vendor = Vendor::find($this->vendorId) ?? Vendor::first();
+        $user = Auth::user();
+        $vendor = $user?->vendor ?? ($this->vendorId ? Vendor::find($this->vendorId) : ($user?->isAdmin() ? Vendor::first() : null));
 
         $totalPackages = ServicePackage::where('vendor_id', $vendor?->id)->count();
-        $pendingOrders = Order::where('status', 'pending')->count();
-        $confirmedOrders = Order::whereIn('status', ['confirmed', 'down_payment_paid'])->count();
-        $completedOrders = Order::where('status', 'completed')->count();
-        $totalOrders = Order::count();
 
-        $totalEarnings = Order::whereIn('status', ['confirmed', 'completed', 'dp_paid', 'down_payment_paid'])->sum('total_amount');
-        $escrowBalance = Order::whereIn('status', ['confirmed', 'dp_paid', 'down_payment_paid'])->sum('dp_amount');
+        // Orders specifically for this vendor
+        $vendorOrdersQuery = Order::where(function($q) use ($vendor) {
+            if ($vendor) {
+                $q->where('vendor_id', $vendor->id)
+                  ->orWhereHas('items', fn($itemQ) => $itemQ->where('vendor_id', $vendor->id));
+            }
+        });
 
-        $recentOrders = Order::latest()->take(5)->get();
+        $pendingOrders = (clone $vendorOrdersQuery)->where('status', 'pending')->count();
+        $confirmedOrders = (clone $vendorOrdersQuery)->whereIn('status', ['confirmed', 'dp_paid', 'down_payment_paid'])->count();
+        $completedOrders = (clone $vendorOrdersQuery)->where('status', 'completed')->count();
+        $totalOrders = (clone $vendorOrdersQuery)->count();
+
+        $totalEarnings = (clone $vendorOrdersQuery)->whereIn('status', ['confirmed', 'completed', 'dp_paid', 'down_payment_paid'])->sum('total_amount');
+        $escrowBalance = (clone $vendorOrdersQuery)->whereIn('status', ['confirmed', 'dp_paid', 'down_payment_paid'])->sum('dp_amount');
+
+        $recentOrders = (clone $vendorOrdersQuery)->latest()->take(5)->get();
         $upcomingAvailabilities = VendorAvailability::where('vendor_id', $vendor?->id)
             ->where('date', '>=', now()->toDateString())
             ->orderBy('date', 'asc')

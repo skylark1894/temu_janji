@@ -33,8 +33,8 @@ Route::get('/vendor', VendorCatalog::class)->name('vendor.catalog');
 Route::get('/vendor/{slug}', VendorDetail::class)->name('vendor.detail');
 Route::get('/checkout', Checkout::class)->name('checkout');
 
-// Mitra & Vendor Portal Routes
-Route::prefix('mitra')->name('mitra.')->group(function () {
+// Mitra & Vendor Portal Routes - Restricted to vendor & admin roles
+Route::prefix('mitra')->name('mitra.')->middleware(['role:vendor,admin'])->group(function () {
     Route::get('/', MitraDashboard::class)->name('dashboard');
     Route::get('/layanan', MitraServicesManager::class)->name('layanan');
     Route::get('/pesanan', MitraIncomingOrders::class)->name('pesanan');

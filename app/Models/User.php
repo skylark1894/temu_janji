@@ -66,4 +66,23 @@ class User extends Authenticatable
     {
         return $this->role === 'customer';
     }
+
+    public function hasRole(string ...$roles): bool
+    {
+        if ($this->isAdmin()) {
+            return true;
+        }
+
+        return in_array($this->role, $roles);
+    }
+
+    public function getRoleLabelAttribute(): string
+    {
+        return match ($this->role) {
+            'admin' => 'Administrator',
+            'vendor' => 'Mitra Vendor',
+            'customer' => 'Calon Pengantin',
+            default => 'Pengguna',
+        };
+    }
 }

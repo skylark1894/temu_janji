@@ -105,3 +105,4 @@ class Register extends Component
         ]);
     }
 }
+

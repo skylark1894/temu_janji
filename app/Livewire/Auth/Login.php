@@ -37,6 +37,13 @@ class Login extends Component
                 return redirect()->intended(route('mitra.dashboard'));
             }
 
+            // If user is a customer, prevent redirecting back to /mitra if that was the intended URL
+            $intended = session()->get('url.intended');
+            if ($intended && str_contains($intended, '/mitra')) {
+                session()->forget('url.intended');
+                return redirect()->route('home');
+            }
+
             return redirect()->intended(route('home'));
         }
 
@@ -61,6 +68,12 @@ class Login extends Component
                 return redirect()->intended(route('mitra.dashboard'));
             }
 
+            $intended = session()->get('url.intended');
+            if ($intended && str_contains($intended, '/mitra')) {
+                session()->forget('url.intended');
+                return redirect()->route('home');
+            }
+
             return redirect()->intended(route('home'));
         }
 
@@ -75,3 +88,4 @@ class Login extends Component
             ]);
     }
 }
+

@@ -5,6 +5,7 @@ namespace App\Livewire\Mitra;
 use App\Models\Category;
 use App\Models\ServicePackage;
 use App\Models\Vendor;
+use Illuminate\Support\Facades\Auth;
 use Livewire\Component;
 
 class ServicesManager extends Component
@@ -32,7 +33,9 @@ class ServicesManager extends Component
 
     public function mount()
     {
-        $vendor = Vendor::first();
+        $user = Auth::user();
+        $vendor = $user?->vendor ?? ($user?->isAdmin() ? Vendor::first() : null);
+
         if ($vendor) {
             $this->vendorId = $vendor->id;
             $firstPkg = ServicePackage::where('vendor_id', $vendor->id)->first();
@@ -44,8 +47,11 @@ class ServicesManager extends Component
 
     public function selectPackage($packageId)
     {
+        $user = Auth::user();
+        $vendor = $user?->vendor ?? ($this->vendorId ? Vendor::find($this->vendorId) : ($user?->isAdmin() ? Vendor::first() : null));
+
         $this->selectedPackageId = $packageId;
-        $pkg = ServicePackage::find($packageId);
+        $pkg = ServicePackage::where('vendor_id', $vendor?->id)->find($packageId);
         if ($pkg) {
             $this->packageName = $pkg->name;
             $this->packageCategory = $pkg->category?->name ?? 'Layanan Pernikahan';
@@ -63,8 +69,11 @@ class ServicesManager extends Component
 
     public function saveChanges()
     {
-        if ($this->selectedPackageId) {
-            $pkg = ServicePackage::find($this->selectedPackageId);
+        $user = Auth::user();
+        $vendor = $user?->vendor ?? ($this->vendorId ? Vendor::find($this->vendorId) : ($user?->isAdmin() ? Vendor::first() : null));
+
+        if ($this->selectedPackageId && $vendor) {
+            $pkg = ServicePackage::where('vendor_id', $vendor->id)->find($this->selectedPackageId);
             if ($pkg) {
                 $pkg->update([
                     'name' => $this->packageName,
@@ -93,7 +102,8 @@ class ServicesManager extends Component
 
     public function render()
     {
-        $vendor = Vendor::find($this->vendorId) ?? Vendor::first();
+        $user = Auth::user();
+        $vendor = $user?->vendor ?? ($this->vendorId ? Vendor::find($this->vendorId) : ($user?->isAdmin() ? Vendor::first() : null));
         $packages = ServicePackage::where('vendor_id', $vendor?->id)->get();
         $categories = Category::all();
 
@@ -122,4 +132,3 @@ class ServicesManager extends Component
         ]);
     }
 }
-

@@ -4,6 +4,7 @@ namespace App\Livewire\Mitra;
 
 use App\Models\Order;
 use App\Models\Vendor;
+use Illuminate\Support\Facades\Auth;
 use Livewire\Component;
 
 class IncomingOrders extends Component
@@ -59,15 +60,23 @@ class IncomingOrders extends Component
 
     public function render()
     {
-        $vendor = Vendor::first();
+        $user = Auth::user();
+        $vendor = $user?->vendor ?? ($user?->isAdmin() ? Vendor::first() : null);
 
-        // Query orders based on active filter
-        $query = Order::query()->latest();
+        // Query orders based on active filter and vendor scope
+        $baseQuery = Order::where(function($q) use ($vendor) {
+            if ($vendor) {
+                $q->where('vendor_id', $vendor->id)
+                  ->orWhereHas('items', fn($itemQ) => $itemQ->where('vendor_id', $vendor->id));
+            }
+        })->latest();
+
+        $query = clone $baseQuery;
 
         if ($this->activeFilter === 'menunggu') {
             $query->where('status', 'pending');
         } elseif ($this->activeFilter === 'escrow') {
-            $query->whereIn('status', ['confirmed', 'down_payment_paid']);
+            $query->whereIn('status', ['confirmed', 'dp_paid', 'down_payment_paid']);
         } elseif ($this->activeFilter === 'selesai') {
             $query->where('status', 'completed');
         }
@@ -75,10 +84,10 @@ class IncomingOrders extends Component
         $orders = $query->get();
 
         // Count totals for tabs
-        $countAll = Order::count();
-        $countMenunggu = Order::where('status', 'pending')->count();
-        $countEscrow = Order::whereIn('status', ['confirmed', 'down_payment_paid'])->count();
-        $countSelesai = Order::where('status', 'completed')->count();
+        $countAll = (clone $baseQuery)->count();
+        $countMenunggu = (clone $baseQuery)->where('status', 'pending')->count();
+        $countEscrow = (clone $baseQuery)->whereIn('status', ['confirmed', 'dp_paid', 'down_payment_paid'])->count();
+        $countSelesai = (clone $baseQuery)->where('status', 'completed')->count();
 
         return view('livewire.mitra.incoming-orders', [
             'vendor' => $vendor,
@@ -92,4 +101,3 @@ class IncomingOrders extends Component
         ]);
     }
 }
-

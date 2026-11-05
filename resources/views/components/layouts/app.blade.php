@@ -214,6 +214,34 @@
 
     <!-- Main Content Container with Top Spacing for Fixed Nav -->
     <main class="flex-grow pt-20">
+        @if(session('error'))
+            <div class="max-w-7xl mx-auto px-6 lg:px-12 pt-4">
+                <div class="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-900 text-xs sm:text-sm font-medium flex items-center justify-between shadow-sm">
+                    <div class="flex items-center gap-3">
+                        <span class="material-symbols-outlined text-amber-700">warning</span>
+                        <span>{{ session('error') }}</span>
+                    </div>
+                    <button onclick="this.parentElement.parentElement.remove()" class="text-amber-700 hover:text-amber-900">
+                        <span class="material-symbols-outlined text-base">close</span>
+                    </button>
+                </div>
+            </div>
+        @endif
+
+        @if(session('success'))
+            <div class="max-w-7xl mx-auto px-6 lg:px-12 pt-4">
+                <div class="p-4 rounded-2xl bg-emerald-600/10 border border-emerald-600/30 text-emerald-900 text-xs sm:text-sm font-medium flex items-center justify-between shadow-sm">
+                    <div class="flex items-center gap-3">
+                        <span class="material-symbols-outlined text-emerald-700">check_circle</span>
+                        <span>{{ session('success') }}</span>
+                    </div>
+                    <button onclick="this.parentElement.parentElement.remove()" class="text-emerald-700 hover:text-emerald-900">
+                        <span class="material-symbols-outlined text-base">close</span>
+                    </button>
+                </div>
+            </div>
+        @endif
+
         {{ $slot }}
     </main>
 

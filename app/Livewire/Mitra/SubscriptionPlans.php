@@ -5,6 +5,7 @@ namespace App\Livewire\Mitra;
 use App\Models\SubscriptionPlan;
 use App\Models\Vendor;
 use App\Models\VendorSubscription;
+use Illuminate\Support\Facades\Auth;
 use Livewire\Component;
 
 class SubscriptionPlans extends Component
@@ -19,7 +20,8 @@ class SubscriptionPlans extends Component
 
     public function mount()
     {
-        $vendor = Vendor::first();
+        $user = Auth::user();
+        $vendor = $user?->vendor ?? ($user?->isAdmin() ? Vendor::first() : null);
         $this->vendorId = $vendor ? $vendor->id : null;
 
         if ($vendor) {
@@ -45,7 +47,8 @@ class SubscriptionPlans extends Component
 
     public function choosePlan($slug)
     {
-        $vendor = Vendor::find($this->vendorId) ?? Vendor::first();
+        $user = Auth::user();
+        $vendor = $user?->vendor ?? ($this->vendorId ? Vendor::find($this->vendorId) : ($user?->isAdmin() ? Vendor::first() : null));
         $plan = SubscriptionPlan::where('slug', $slug)->first();
 
         if ($vendor && $plan) {
@@ -77,7 +80,8 @@ class SubscriptionPlans extends Component
 
     public function render()
     {
-        $vendor = Vendor::find($this->vendorId) ?? Vendor::first();
+        $user = Auth::user();
+        $vendor = $user?->vendor ?? ($this->vendorId ? Vendor::find($this->vendorId) : ($user?->isAdmin() ? Vendor::first() : null));
         $plans = SubscriptionPlan::all();
 
         return view('livewire.mitra.subscription-plans', [
@@ -88,4 +92,3 @@ class SubscriptionPlans extends Component
         ]);
     }
 }
-
