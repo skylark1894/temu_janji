@@ -87,3 +87,4 @@ class MitraPortalTest extends TestCase
             ->assertSet('activeFaq', 1);
     }
 }
+

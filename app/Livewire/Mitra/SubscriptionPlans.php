@@ -88,3 +88,4 @@ class SubscriptionPlans extends Component
         ]);
     }
 }
+

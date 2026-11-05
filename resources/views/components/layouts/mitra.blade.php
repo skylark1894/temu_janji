@@ -208,7 +208,7 @@
         <div class="flex flex-col space-y-4 pt-6 border-t border-outline-variant/30">
             <!-- Active Vendor Profile Badge -->
             @php
-                $activeVendor = \App\Models\Vendor::first();
+                $activeVendor = Auth::user()?->vendor ?? \App\Models\Vendor::first();
             @endphp
             <div class="flex items-center gap-3 p-2 rounded-xl bg-surface-container-lowest border border-outline-variant/20 shadow-sm">
                 <img alt="Vendor Avatar" class="w-10 h-10 rounded-full object-cover ring-1 ring-primary/20" 
@@ -217,23 +217,38 @@
                     <span class="font-title-lg text-sm text-on-surface font-semibold truncate">{{ $activeVendor?->name ?? 'Mitra Studio Atelier' }}</span>
                     <span class="font-label-sm text-[11px] text-primary flex items-center gap-1 font-medium">
                         <span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
-                        Mitra Terverifikasi
+                        {{ Auth::user()?->name ?? 'Mitra Terverifikasi' }}
                     </span>
                 </div>
             </div>
 
-            <!-- Action Buttons: Switch to Client Landing Page -->
+            <!-- Action Buttons: Switch to Client Landing Page & Logout -->
             <div class="flex flex-col gap-2">
                 <a href="{{ route('home') }}" 
-                   class="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg font-body-md text-sm font-semibold bg-primary text-on-primary hover:bg-neutral-800 transition-all shadow-sm">
+                   class="w-full flex items-center justify-center gap-2 px-4 py-2 rounded-lg font-body-md text-xs font-semibold bg-primary text-on-primary hover:bg-neutral-800 transition-all shadow-sm">
                     <span class="material-symbols-outlined text-sm">storefront</span>
                     <span>Halaman Klien / Beranda</span>
                 </a>
-                <a href="{{ route('vendor.detail', ['slug' => $activeVendor?->slug ?? 'harmoni-gourmet-banquet']) }}" 
-                   class="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg font-body-md text-xs text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors">
-                    <span class="material-symbols-outlined text-sm">visibility</span>
-                    <span>Lihat Halaman Publik Toko</span>
-                </a>
+                <div class="flex items-center gap-2">
+                    <a href="{{ route('vendor.detail', ['slug' => $activeVendor?->slug ?? 'harmoni-gourmet-banquet']) }}" 
+                       class="flex-1 flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg font-body-md text-xs text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors">
+                        <span class="material-symbols-outlined text-sm">visibility</span>
+                        <span>Lihat Toko</span>
+                    </a>
+                    @auth
+                        <a href="{{ route('logout') }}" 
+                           class="flex items-center justify-center p-1.5 rounded-lg text-red-600 hover:bg-red-50 hover:text-red-800 transition-colors" 
+                           title="Keluar dari Portal">
+                            <span class="material-symbols-outlined text-base">logout</span>
+                        </a>
+                    @else
+                        <a href="{{ route('login') }}" 
+                           class="flex items-center justify-center p-1.5 rounded-lg text-primary hover:bg-secondary-container transition-colors" 
+                           title="Masuk ke Akun">
+                            <span class="material-symbols-outlined text-base">login</span>
+                        </a>
+                    @endauth
+                </div>
             </div>
         </div>
     </aside>
@@ -246,3 +261,4 @@
     @livewireScripts
 </body>
 </html>
+

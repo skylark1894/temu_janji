@@ -146,21 +146,68 @@
                 </a>
             </nav>
 
-            <!-- Right CTAs -->
-            <div class="flex items-center gap-3 shrink-0">
+            <!-- Right CTAs & Auth Controls -->
+            <div class="flex items-center gap-3 shrink-0" x-data="{ userMenuOpen: false }">
                 <a href="{{ route('mitra.dashboard') }}" class="hidden lg:inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-secondary-container/80 text-on-secondary-container font-label-md text-xs font-semibold hover:bg-secondary-container transition-colors duration-200" title="Akses Dashboard Mitra & Vendor">
                     <span class="material-symbols-outlined text-[16px] text-primary">storefront</span>
                     <span>Portal Mitra</span>
                 </a>
-                <a href="{{ route('vendor.catalog') }}" class="hidden sm:inline-flex items-center justify-center px-4 py-2 rounded-full border border-primary text-primary font-label-md text-sm hover:bg-surface-container-low transition-colors duration-200">
-                    Jelajah Vendor
-                </a>
-                <a href="{{ route('ai-planner') }}" class="inline-flex items-center justify-center px-5 py-2 rounded-full bg-primary text-on-primary font-label-md text-sm hover:bg-neutral-800 transition-colors shadow-sm duration-200">
-                    Rancang AI
-                </a>
-                <a href="{{ route('mitra.dashboard') }}" class="w-9 h-9 rounded-full bg-surface-container-high border border-secondary-container flex items-center justify-center shrink-0 cursor-pointer hover:bg-surface-container transition-colors" title="Masuk Portal Mitra">
-                    <span class="material-symbols-outlined text-primary text-[19px]">account_circle</span>
-                </a>
+
+                @auth
+                    <!-- Authenticated User Menu Dropdown -->
+                    <div class="relative">
+                        <button @click="userMenuOpen = !userMenuOpen" type="button" 
+                                class="flex items-center gap-2 pl-2 pr-3 py-1.5 rounded-full bg-surface-container-high border border-secondary-container hover:bg-surface-container transition-colors">
+                            <div class="w-7 h-7 rounded-full bg-primary text-white flex items-center justify-center font-bold text-xs">
+                                {{ strtoupper(substr(Auth::user()->name, 0, 1)) }}
+                            </div>
+                            <span class="hidden sm:inline font-semibold text-xs text-on-surface max-w-[120px] truncate">{{ Auth::user()->name }}</span>
+                            <span class="material-symbols-outlined text-sm text-on-surface-variant">expand_more</span>
+                        </button>
+
+                        <div x-show="userMenuOpen" @click.away="userMenuOpen = false" 
+                             class="absolute right-0 mt-2 w-56 bg-surface-container-lowest rounded-2xl border border-secondary-container shadow-xl py-2 z-50 text-xs" 
+                             x-cloak>
+                            <div class="px-4 py-2 border-b border-outline-variant/20">
+                                <p class="font-bold text-on-surface truncate">{{ Auth::user()->name }}</p>
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-primary/10 text-primary uppercase tracking-wider">
+                                    {{ Auth::user()->role === 'vendor' ? 'Mitra Vendor' : (Auth::user()->role === 'admin' ? 'Admin' : 'Calon Pengantin') }}
+                                </span>
+                            </div>
+
+                            @if(Auth::user()->isVendor())
+                                <a href="{{ route('mitra.dashboard') }}" class="flex items-center gap-2 px-4 py-2 hover:bg-surface-container transition-colors text-on-surface font-medium">
+                                    <span class="material-symbols-outlined text-base text-primary">dashboard</span>
+                                    <span>Dashboard Mitra</span>
+                                </a>
+                                <a href="{{ route('mitra.layanan') }}" class="flex items-center gap-2 px-4 py-2 hover:bg-surface-container transition-colors text-on-surface font-medium">
+                                    <span class="material-symbols-outlined text-base text-primary">sell</span>
+                                    <span>Kelola Layanan</span>
+                                </a>
+                            @else
+                                <a href="{{ route('checkout') }}" class="flex items-center gap-2 px-4 py-2 hover:bg-surface-container transition-colors text-on-surface font-medium">
+                                    <span class="material-symbols-outlined text-base text-primary">shopping_bag</span>
+                                    <span>Pesanan &amp; Checkout</span>
+                                </a>
+                            @endif
+
+                            <div class="border-t border-outline-variant/20 mt-1 pt-1">
+                                <a href="{{ route('logout') }}" class="flex items-center gap-2 px-4 py-2 hover:bg-red-50 text-red-700 transition-colors font-semibold">
+                                    <span class="material-symbols-outlined text-base">logout</span>
+                                    <span>Keluar (Logout)</span>
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                @else
+                    <!-- Guest Login & Register Buttons -->
+                    <a href="{{ route('login') }}" class="inline-flex items-center justify-center px-4 py-2 rounded-full border border-primary text-primary font-label-md text-xs font-semibold hover:bg-surface-container-low transition-colors duration-200">
+                        Masuk
+                    </a>
+                    <a href="{{ route('register') }}" class="hidden sm:inline-flex items-center justify-center px-4 py-2 rounded-full bg-primary text-on-primary font-label-md text-xs font-semibold hover:bg-neutral-800 transition-colors shadow-sm duration-200">
+                        Daftar
+                    </a>
+                @endauth
             </div>
         </div>
     </header>

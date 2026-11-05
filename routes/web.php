@@ -5,13 +5,26 @@ use App\Livewire\AiPlanner;
 use App\Livewire\VendorCatalog;
 use App\Livewire\VendorDetail;
 use App\Livewire\Checkout;
+use App\Livewire\Auth\Login;
+use App\Livewire\Auth\Register;
 use App\Livewire\Mitra\Dashboard as MitraDashboard;
 use App\Livewire\Mitra\ServicesManager as MitraServicesManager;
 use App\Livewire\Mitra\IncomingOrders as MitraIncomingOrders;
 use App\Livewire\Mitra\ScheduleCalendar as MitraScheduleCalendar;
 use App\Livewire\Mitra\EscrowEarnings as MitraEscrowEarnings;
 use App\Livewire\Mitra\SubscriptionPlans as MitraSubscriptionPlans;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
+
+// Auth Routes (Login, Register, Logout)
+Route::get('/login', Login::class)->name('login');
+Route::get('/register', Register::class)->name('register');
+Route::match(['get', 'post'], '/logout', function () {
+    Auth::logout();
+    session()->invalidate();
+    session()->regenerateToken();
+    return redirect()->route('home');
+})->name('logout');
 
 // Client & Couple Routes
 Route::get('/', Home::class)->name('home');
