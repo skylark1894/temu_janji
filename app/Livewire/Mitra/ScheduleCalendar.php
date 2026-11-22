@@ -2,7 +2,7 @@
 
 namespace App\Livewire\Mitra;
 
-use App\Models\Order;
+use App\Models\OrderItem;
 use App\Models\Vendor;
 use App\Models\VendorAvailability;
 use Carbon\Carbon;
@@ -13,13 +13,11 @@ class ScheduleCalendar extends Component
 {
     public $vendorId;
     public $currentYear;
-    public $currentMonth; // 1 - 12
+    public $currentMonth;
     public $selectedDate = null;
     public $monthlyQuota = 8;
     public $successMessage = null;
-
-    // Buffer setting toggle
-    public $autoBufferEnabled = true;
+    public $errorMessage = null;
 
     public function mount()
     {
@@ -27,8 +25,8 @@ class ScheduleCalendar extends Component
         $vendor = $user?->vendor ?? ($user?->isAdmin() ? Vendor::first() : null);
 
         $this->vendorId = $vendor ? $vendor->id : null;
-        $this->currentYear = (int)now()->year;
-        $this->currentMonth = (int)now()->month;
+        $this->currentYear = (int) now()->year;
+        $this->currentMonth = (int) now()->month;
     }
 
     public function prevMonth()
@@ -47,30 +45,34 @@ class ScheduleCalendar extends Component
 
     public function toggleDate($dateString)
     {
+        $this->successMessage = null;
+        $this->errorMessage = null;
+
         $user = Auth::user();
         $vendor = $user?->vendor ?? ($this->vendorId ? Vendor::find($this->vendorId) : ($user?->isAdmin() ? Vendor::first() : null));
-        if (!$vendor) return;
+        if (!$vendor) {
+            return;
+        }
 
         $existing = VendorAvailability::where('vendor_id', $vendor->id)
             ->where('date', $dateString)
             ->first();
 
-        if ($existing) {
-            if ($existing->status === 'available') {
-                $existing->update(['status' => 'booked', 'notes' => 'Diblokir manual studio']);
-                $this->successMessage = "Tanggal {$dateString} berhasil ditandai sebagai Tidak Tersedia (Blokir Studio).";
-            } else {
-                $existing->update(['status' => 'available', 'notes' => 'Tersedia untuk reservasi']);
-                $this->successMessage = "Tanggal {$dateString} berhasil dibuka kembali sebagai Tersedia.";
-            }
+        // BR-08 / FR-30: Protect dates locked by confirmed/DP-paid orders from accidental manual unlock
+        if ($existing && $existing->status === 'booked') {
+            $this->errorMessage = "Tanggal {$dateString} terkunci oleh pesanan terverifikasi ({$existing->notes}). Slot hanya dapat dilepas apabila pesanan dibatalkan/ditolak.";
+            return;
+        }
+
+        if ($existing && $existing->status === 'blocked') {
+            $existing->update(['status' => 'available', 'notes' => 'Tersedia untuk reservasi']);
+            $this->successMessage = "Tanggal {$dateString} dibuka kembali sebagai Tersedia.";
         } else {
-            VendorAvailability::create([
-                'vendor_id' => $vendor->id,
-                'date' => $dateString,
-                'status' => 'booked',
-                'notes' => 'Diblokir manual studio'
-            ]);
-            $this->successMessage = "Tanggal {$dateString} berhasil diblokir dari reservasi online.";
+            VendorAvailability::updateOrCreate(
+                ['vendor_id' => $vendor->id, 'date' => $dateString],
+                ['status' => 'blocked', 'notes' => 'Diblokir manual oleh vendor']
+            );
+            $this->successMessage = "Tanggal {$dateString} ditandai sebagai Diblokir (FR-11).";
         }
 
         $this->selectedDate = $dateString;
@@ -86,59 +88,47 @@ class ScheduleCalendar extends Component
         $endOfMonth = $startOfMonth->copy()->endOfMonth();
         $monthName = $startOfMonth->translatedFormat('F Y');
 
-        // Fetch bookings & availabilities for this month
         $availabilities = VendorAvailability::where('vendor_id', $vendor?->id)
             ->whereBetween('date', [$startOfMonth->toDateString(), $endOfMonth->toDateString()])
             ->get()
-            ->keyBy(function ($item) {
-                return Carbon::parse($item->date)->toDateString();
-            });
+            ->keyBy(fn ($item) => Carbon::parse($item->date)->toDateString());
 
-        // Also fetch actual client orders in this month for this vendor
-        $ordersThisMonth = Order::where(function($q) use ($vendor) {
-            if ($vendor) {
-                $q->where('vendor_id', $vendor->id)
-                  ->orWhereHas('items', fn($itemQ) => $itemQ->where('vendor_id', $vendor->id));
-            }
-        })->whereBetween('event_date', [$startOfMonth->toDateString(), $endOfMonth->toDateString()])
-          ->get()
-          ->keyBy(function ($item) {
-              return Carbon::parse($item->event_date)->toDateString();
-          });
+        $bookedItemsThisMonth = OrderItem::with('order')
+            ->where('vendor_id', $vendor?->id)
+            ->whereNotIn('status', ['rejected', 'cancelled'])
+            ->whereHas('order', function ($q) use ($startOfMonth, $endOfMonth) {
+                $q->whereIn('status', ['dp_paid', 'confirmed', 'fully_paid', 'completed'])
+                  ->whereBetween('event_date', [$startOfMonth->toDateString(), $endOfMonth->toDateString()]);
+            })
+            ->get()
+            ->keyBy(fn ($item) => Carbon::parse($item->order->event_date)->toDateString());
 
-        $bookedDaysCount = $ordersThisMonth->count();
+        $bookedDaysCount = $bookedItemsThisMonth->count();
 
-        // Build calendar days array
         $daysInMonth = $startOfMonth->daysInMonth;
-        $firstDayOfWeek = $startOfMonth->dayOfWeekIso; // 1 (Mon) to 7 (Sun)
-
+        $firstDayOfWeek = $startOfMonth->dayOfWeekIso;
         $calendarDays = [];
 
-        // Leading blanks
         for ($i = 1; $i < $firstDayOfWeek; $i++) {
             $calendarDays[] = null;
         }
 
-        // Days of current month
         for ($day = 1; $day <= $daysInMonth; $day++) {
             $date = Carbon::createFromDate($this->currentYear, $this->currentMonth, $day);
             $dateStr = $date->toDateString();
 
-            $order = $ordersThisMonth->get($dateStr);
+            $orderItem = $bookedItemsThisMonth->get($dateStr);
             $avail = $availabilities->get($dateStr);
 
             $status = 'available';
             $label = null;
 
-            if ($order) {
-                $status = 'wedding';
-                $label = $order->couple_name;
-            } elseif ($avail && $avail->status === 'booked') {
+            if ($orderItem || ($avail && $avail->status === 'booked')) {
+                $status = 'booked';
+                $label = $orderItem?->order?->couple_name ?? ($avail?->notes ?? 'Terpesan');
+            } elseif ($avail && $avail->status === 'blocked') {
                 $status = 'blocked';
-                $label = $avail->notes ?? 'Blokir';
-            } elseif ($date->dayOfWeekIso >= 6) {
-                // Weekend popular slots
-                $status = 'popular';
+                $label = 'Diblokir';
             }
 
             $calendarDays[] = [

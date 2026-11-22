@@ -15,6 +15,8 @@ class VendorSubscription extends Model
     protected $casts = [
         'start_date' => 'date',
         'end_date' => 'date',
+        'trial_ends_at' => 'datetime',
+        'grace_ends_at' => 'datetime',
     ];
 
     public function vendor(): BelongsTo
@@ -26,5 +28,14 @@ class VendorSubscription extends Model
     {
         return $this->belongsTo(SubscriptionPlan::class, 'subscription_plan_id');
     }
-}
 
+    public function pendingPlan(): BelongsTo
+    {
+        return $this->belongsTo(SubscriptionPlan::class, 'pending_plan_id');
+    }
+
+    public function isValid(): bool
+    {
+        return in_array($this->status, ['active', 'trialing', 'grace_period']);
+    }
+}

@@ -2,100 +2,135 @@
 
 namespace App\Livewire\Mitra;
 
-use App\Models\Order;
+use App\Models\OrderItem;
 use App\Models\Vendor;
+use App\Services\OrderService;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Component;
 
 class IncomingOrders extends Component
 {
-    public $activeFilter = 'all'; // all, menunggu, escrow, selesai
-    public $selectedOrderForBrief = null;
+    public $activeFilter = 'all'; // all, pending, confirmed, completed, rejected
+    public $selectedItemForBrief = null;
+    public $rejectModalItemId = null;
+    public $rejectionReason = '';
     public $successMessage = null;
+    public $errorMessage = null;
 
     public function setFilter($filter)
     {
         $this->activeFilter = $filter;
     }
 
-    public function acceptOrder($orderId)
+    protected function resolveVendor(): ?Vendor
     {
-        $order = Order::find($orderId);
-        if ($order) {
-            $order->update(['status' => 'confirmed']);
-            $this->successMessage = "Pesanan untuk pasangan {$order->couple_name} berhasil dikonfirmasi! Jadwal resmi terkunci dan invoice DP diterbitkan.";
-            $this->dispatch('toast', message: $this->successMessage);
-        }
+        $user = Auth::user();
+        return $user?->vendor ?? ($user?->isAdmin() ? Vendor::first() : null);
     }
 
-    public function markAsCompleted($orderId)
+    public function acceptItem($itemId, OrderService $orderService)
     {
-        $order = Order::find($orderId);
-        if ($order) {
-            $order->update(['status' => 'completed']);
-            $this->successMessage = "Layanan untuk {$order->couple_name} telah selesai dilaksanakan! Dana escrow dipindahkan ke saldo siap cair.";
-            $this->dispatch('toast', message: $this->successMessage);
-        }
+        $this->resetAlerts();
+        $vendor = $this->resolveVendor();
+        $item = OrderItem::with(['order.user', 'vendor'])
+            ->where('vendor_id', $vendor?->id)
+            ->findOrFail($itemId);
+
+        $orderService->confirmOrderItem($item);
+        $this->successMessage = "Layanan untuk pesanan #{$item->order?->order_number} berhasil dikonfirmasi!";
+        $this->dispatch('toast', message: $this->successMessage);
     }
 
-    public function rejectOrder($orderId)
+    public function openRejectModal($itemId)
     {
-        $order = Order::find($orderId);
-        if ($order) {
-            $order->update(['status' => 'cancelled']);
-            $this->successMessage = "Pesanan untuk {$order->couple_name} telah ditolak. Slot jadwal kembali dibuka.";
-            $this->dispatch('toast', message: $this->successMessage);
-        }
+        $this->resetAlerts();
+        $vendor = $this->resolveVendor();
+        $item = OrderItem::where('vendor_id', $vendor?->id)->findOrFail($itemId);
+        $this->rejectModalItemId = $item->id;
+        $this->rejectionReason = '';
     }
 
-    public function openBriefModal($orderId)
+    public function confirmRejectItem(OrderService $orderService)
     {
-        $this->selectedOrderForBrief = Order::find($orderId);
+        $this->validate([
+            'rejectionReason' => 'required|min:5',
+        ], [
+            'rejectionReason.required' => 'Alasan penolakan wajib diisi agar Admin dan pelanggan mendapat informasi jelas.',
+            'rejectionReason.min' => 'Alasan penolakan minimal 5 karakter.',
+        ]);
+
+        $vendor = $this->resolveVendor();
+        $item = OrderItem::with(['order.user', 'vendor', 'payout'])
+            ->where('vendor_id', $vendor?->id)
+            ->findOrFail($this->rejectModalItemId);
+
+        $orderService->rejectOrderItem($item, $this->rejectionReason);
+
+        $this->rejectModalItemId = null;
+        $this->rejectionReason = '';
+        $this->successMessage = "Item pesanan #{$item->order?->order_number} ditolak. Slot jadwal dilepaskan dan Admin telah diberitahu (BR-09).";
+        $this->dispatch('toast', message: $this->successMessage);
+    }
+
+    public function completeItem($itemId, OrderService $orderService)
+    {
+        $this->resetAlerts();
+        $vendor = $this->resolveVendor();
+        $item = OrderItem::with(['order.user', 'vendor'])
+            ->where('vendor_id', $vendor?->id)
+            ->findOrFail($itemId);
+
+        if (!$orderService->completeOrderItem($item)) {
+            $this->errorMessage = 'Item hanya dapat ditandai selesai setelah pesanan berstatus Lunas (fully_paid).';
+            return;
+        }
+
+        $this->successMessage = "Layanan pesanan #{$item->order?->order_number} ditandai selesai! Pelanggan kini dapat memberikan ulasan.";
+        $this->dispatch('toast', message: $this->successMessage);
+    }
+
+    public function openBriefModal($itemId)
+    {
+        $vendor = $this->resolveVendor();
+        $this->selectedItemForBrief = OrderItem::with(['order.user', 'package', 'category'])
+            ->where('vendor_id', $vendor?->id)
+            ->find($itemId);
     }
 
     public function closeBriefModal()
     {
-        $this->selectedOrderForBrief = null;
+        $this->selectedItemForBrief = null;
+    }
+
+    protected function resetAlerts()
+    {
+        $this->successMessage = null;
+        $this->errorMessage = null;
     }
 
     public function render()
     {
-        $user = Auth::user();
-        $vendor = $user?->vendor ?? ($user?->isAdmin() ? Vendor::first() : null);
+        $vendor = $this->resolveVendor();
 
-        // Query orders based on active filter and vendor scope
-        $baseQuery = Order::where(function($q) use ($vendor) {
-            if ($vendor) {
-                $q->where('vendor_id', $vendor->id)
-                  ->orWhereHas('items', fn($itemQ) => $itemQ->where('vendor_id', $vendor->id));
-            }
-        })->latest();
+        $baseQuery = OrderItem::with(['order.user', 'package', 'category', 'payout'])
+            ->where('vendor_id', $vendor?->id)
+            ->latest();
 
         $query = clone $baseQuery;
-
-        if ($this->activeFilter === 'menunggu') {
-            $query->where('status', 'pending');
-        } elseif ($this->activeFilter === 'escrow') {
-            $query->whereIn('status', ['confirmed', 'dp_paid', 'down_payment_paid']);
-        } elseif ($this->activeFilter === 'selesai') {
-            $query->where('status', 'completed');
+        if ($this->activeFilter !== 'all') {
+            $query->where('status', $this->activeFilter);
         }
 
-        $orders = $query->get();
-
-        // Count totals for tabs
-        $countAll = (clone $baseQuery)->count();
-        $countMenunggu = (clone $baseQuery)->where('status', 'pending')->count();
-        $countEscrow = (clone $baseQuery)->whereIn('status', ['confirmed', 'dp_paid', 'down_payment_paid'])->count();
-        $countSelesai = (clone $baseQuery)->where('status', 'completed')->count();
+        $orderItems = $query->get();
 
         return view('livewire.mitra.incoming-orders', [
             'vendor' => $vendor,
-            'orders' => $orders,
-            'countAll' => $countAll,
-            'countMenunggu' => $countMenunggu,
-            'countEscrow' => $countEscrow,
-            'countSelesai' => $countSelesai,
+            'orderItems' => $orderItems,
+            'countAll' => (clone $baseQuery)->count(),
+            'countPending' => (clone $baseQuery)->where('status', 'pending')->count(),
+            'countConfirmed' => (clone $baseQuery)->where('status', 'confirmed')->count(),
+            'countCompleted' => (clone $baseQuery)->where('status', 'completed')->count(),
+            'countRejected' => (clone $baseQuery)->where('status', 'rejected')->count(),
         ])->layout('components.layouts.mitra', [
             'title' => 'Pesanan Masuk - Mitra Temu Janji'
         ]);

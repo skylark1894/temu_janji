@@ -2,7 +2,8 @@
 
 namespace App\Livewire\Mitra;
 
-use App\Models\Order;
+use App\Models\OrderItem;
+use App\Models\Payout;
 use App\Models\ServicePackage;
 use App\Models\Vendor;
 use App\Models\VendorAvailability;
@@ -25,25 +26,26 @@ class Dashboard extends Component
         $user = Auth::user();
         $vendor = $user?->vendor ?? ($this->vendorId ? Vendor::find($this->vendorId) : ($user?->isAdmin() ? Vendor::first() : null));
 
+        $activePackages = ServicePackage::where('vendor_id', $vendor?->id)->where('status', 'active')->count();
         $totalPackages = ServicePackage::where('vendor_id', $vendor?->id)->count();
+        $activePlan = $vendor?->effectivePlan();
 
-        // Orders specifically for this vendor
-        $vendorOrdersQuery = Order::where(function($q) use ($vendor) {
-            if ($vendor) {
-                $q->where('vendor_id', $vendor->id)
-                  ->orWhereHas('items', fn($itemQ) => $itemQ->where('vendor_id', $vendor->id));
-            }
-        });
+        $vendorItemsQuery = OrderItem::with(['order', 'package'])
+            ->where('vendor_id', $vendor?->id);
 
-        $pendingOrders = (clone $vendorOrdersQuery)->where('status', 'pending')->count();
-        $confirmedOrders = (clone $vendorOrdersQuery)->whereIn('status', ['confirmed', 'dp_paid', 'down_payment_paid'])->count();
-        $completedOrders = (clone $vendorOrdersQuery)->where('status', 'completed')->count();
-        $totalOrders = (clone $vendorOrdersQuery)->count();
+        $pendingItems = (clone $vendorItemsQuery)->where('status', 'pending')->count();
+        $confirmedItems = (clone $vendorItemsQuery)->where('status', 'confirmed')->count();
+        $completedItems = (clone $vendorItemsQuery)->where('status', 'completed')->count();
+        $totalItems = (clone $vendorItemsQuery)->count();
 
-        $totalEarnings = (clone $vendorOrdersQuery)->whereIn('status', ['confirmed', 'completed', 'dp_paid', 'down_payment_paid'])->sum('total_amount');
-        $escrowBalance = (clone $vendorOrdersQuery)->whereIn('status', ['confirmed', 'dp_paid', 'down_payment_paid'])->sum('dp_amount');
+        $netPaidEarnings = Payout::where('vendor_id', $vendor?->id)->where('status', 'paid')->sum('net_amount');
+        $pendingPayoutEarnings = Payout::where('vendor_id', $vendor?->id)->where('status', 'pending')->sum('net_amount');
+        $escrowInProgress = (clone $vendorItemsQuery)
+            ->whereNotIn('status', ['rejected', 'cancelled'])
+            ->whereHas('order', fn ($oq) => $oq->whereIn('status', ['dp_paid', 'confirmed']))
+            ->sum('price');
 
-        $recentOrders = (clone $vendorOrdersQuery)->latest()->take(5)->get();
+        $recentItems = (clone $vendorItemsQuery)->latest()->take(5)->get();
         $upcomingAvailabilities = VendorAvailability::where('vendor_id', $vendor?->id)
             ->where('date', '>=', now()->toDateString())
             ->orderBy('date', 'asc')
@@ -52,14 +54,16 @@ class Dashboard extends Component
 
         return view('livewire.mitra.dashboard', [
             'vendor' => $vendor,
+            'activePlan' => $activePlan,
+            'activePackages' => $activePackages,
             'totalPackages' => $totalPackages,
-            'pendingOrders' => $pendingOrders,
-            'confirmedOrders' => $confirmedOrders,
-            'completedOrders' => $completedOrders,
-            'totalOrders' => $totalOrders,
-            'totalEarnings' => $totalEarnings,
-            'escrowBalance' => $escrowBalance,
-            'recentOrders' => $recentOrders,
+            'pendingOrders' => $pendingItems,
+            'confirmedOrders' => $confirmedItems,
+            'completedOrders' => $completedItems,
+            'totalOrders' => $totalItems,
+            'totalEarnings' => $netPaidEarnings + $pendingPayoutEarnings,
+            'escrowBalance' => $escrowInProgress + $pendingPayoutEarnings,
+            'recentItems' => $recentItems,
             'upcomingAvailabilities' => $upcomingAvailabilities,
         ])->layout('components.layouts.mitra', [
             'title' => 'Beranda Mitra - Temu Janji'

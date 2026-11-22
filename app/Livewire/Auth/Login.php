@@ -31,20 +31,7 @@ class Login extends Component
 
         if (Auth::attempt(['email' => $this->email, 'password' => $this->password], $this->remember)) {
             session()->regenerate();
-
-            $user = Auth::user();
-            if ($user->isVendor()) {
-                return redirect()->intended(route('mitra.dashboard'));
-            }
-
-            // If user is a customer, prevent redirecting back to /mitra if that was the intended URL
-            $intended = session()->get('url.intended');
-            if ($intended && str_contains($intended, '/mitra')) {
-                session()->forget('url.intended');
-                return redirect()->route('home');
-            }
-
-            return redirect()->intended(route('home'));
+            return $this->redirectByRole(Auth::user());
         }
 
         $this->errorMessage = 'Email atau kata sandi yang Anda masukkan tidak sesuai.';
@@ -63,21 +50,39 @@ class Login extends Component
         if ($user) {
             Auth::login($user, true);
             session()->regenerate();
-
-            if ($user->isVendor()) {
-                return redirect()->intended(route('mitra.dashboard'));
-            }
-
-            $intended = session()->get('url.intended');
-            if ($intended && str_contains($intended, '/mitra')) {
-                session()->forget('url.intended');
-                return redirect()->route('home');
-            }
-
-            return redirect()->intended(route('home'));
+            return $this->redirectByRole($user);
         }
 
         $this->errorMessage = "Akun demo untuk peran {$role} tidak ditemukan.";
+    }
+
+    protected function redirectByRole(User $user)
+    {
+        if ($user->isAdmin()) {
+            $intended = session()->get('url.intended');
+            if ($intended && str_contains($intended, '/admin')) {
+                return redirect()->intended(route('admin.dashboard'));
+            }
+            session()->forget('url.intended');
+            return redirect()->route('admin.dashboard');
+        }
+
+        if ($user->isVendor()) {
+            $intended = session()->get('url.intended');
+            if ($intended && str_contains($intended, '/admin')) {
+                session()->forget('url.intended');
+            }
+            return redirect()->intended(route('mitra.dashboard'));
+        }
+
+        // Customer: clear any /mitra or /admin intended URLs so they never hit forbidden loops
+        $intended = session()->get('url.intended');
+        if ($intended && (str_contains($intended, '/mitra') || str_contains($intended, '/admin'))) {
+            session()->forget('url.intended');
+            return redirect()->route('home');
+        }
+
+        return redirect()->intended(route('home'));
     }
 
     public function render()
@@ -88,4 +93,3 @@ class Login extends Component
             ]);
     }
 }
-

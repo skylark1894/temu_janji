@@ -71,7 +71,7 @@
             <div class="space-y-1">
                 <div class="flex items-center justify-between">
                     <label for="password" class="font-label-sm text-xs font-semibold text-on-surface block">Kata Sandi</label>
-                    <a href="#" class="text-xs text-primary font-semibold hover:underline">Lupa sandi?</a>
+                    <a href="{{ route('password.request') }}" class="text-xs text-primary font-semibold hover:underline">Lupa sandi?</a>
                 </div>
                 <div class="relative">
                     <input wire:model.defer="password" id="password" type="password" autocomplete="current-password" placeholder="••••••••"

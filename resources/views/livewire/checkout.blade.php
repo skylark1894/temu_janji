@@ -78,6 +78,13 @@
         </header>
 
         <!-- Content Columns -->
+        @if($checkoutError)
+            <div class="mt-6 p-4 rounded-2xl bg-red-50 border border-red-200 text-red-800 text-xs sm:text-sm font-medium flex items-center gap-2.5">
+                <span class="material-symbols-outlined text-red-600">error</span>
+                <span>{{ $checkoutError }}</span>
+            </div>
+        @endif
+
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 mt-10 items-start">
             
             <!-- LEFT COLUMN: Input Details & Options -->
@@ -147,13 +154,13 @@
                         </a>
                     </div>
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                        <div class="bg-surface-container-lowest p-4 rounded-xl border border-secondary-container/60">
+                        <div>
                             <div class="font-label-sm text-label-sm text-secondary uppercase tracking-wider mb-1 flex items-center gap-1.5 font-semibold">
                                 <span class="material-symbols-outlined text-[15px]">calendar_today</span>
                                 Tanggal Bahagia
                             </div>
-                            <div class="font-body-md text-body-md font-semibold text-primary font-serif">{{ date('d F Y', strtotime($eventDate)) }}</div>
-                            <div class="font-body-sm text-body-sm text-on-surface-variant">Hari Sabtu (Akad & Resepsi)</div>
+                            <input type="date" wire:model.live="eventDate" class="w-full bg-surface-container-low px-2.5 py-1.5 rounded-lg border border-secondary-container text-xs font-semibold text-primary">
+                            @error('eventDate') <span class="text-[11px] text-red-600 block mt-1">{{ $message }}</span> @enderror
                         </div>
                         <div class="bg-surface-container-lowest p-4 rounded-xl border border-secondary-container/60">
                             <div class="font-label-sm text-label-sm text-secondary uppercase tracking-wider mb-1 flex items-center gap-1.5 font-semibold">
@@ -293,7 +300,9 @@
                             <span class="material-symbols-outlined text-[14px]">auto_awesome</span>
                             {{ $packageName }}
                         </span>
-                        <span class="font-label-sm text-label-sm text-secondary font-mono">Mitra Terpilih</span>
+                        <span class="font-label-sm text-label-sm text-secondary font-mono">
+                            {{ !empty($bundleItems) ? 'Bundle AI (' . count($bundleItems) . ' Vendor)' : 'Mitra Terpilih' }}
+                        </span>
                     </div>
 
                     <h2 class="font-headline-md text-xl lg:text-2xl text-primary mt-4 mb-5 font-serif font-semibold">
@@ -505,58 +514,91 @@
         </div>
     </section>
 
-    <!-- Payment Success Modal Overlay -->
+    <!-- Midtrans Sandbox Payment & Confirmation Modal Overlay -->
     @if($isSuccessModalOpen)
         <div class="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
             <div class="bg-surface rounded-2xl max-w-lg w-full p-8 lg:p-10 border border-secondary-container shadow-2xl relative animate-in fade-in zoom-in-95 duration-200">
-                <!-- Close Button -->
                 <button type="button" 
                         wire:click="closeModal" 
                         class="absolute top-6 right-6 w-9 h-9 rounded-full bg-surface-container-lowest border border-secondary-container/60 flex items-center justify-center text-primary hover:bg-surface-container transition-colors">
                     <span class="material-symbols-outlined text-[18px]">close</span>
                 </button>
 
-                <!-- Floral Wreath / Badge Success -->
                 <div class="flex flex-col items-center text-center">
-                    <div class="w-16 h-16 rounded-full bg-secondary-container text-on-secondary-fixed flex items-center justify-center mb-5 shadow-sm">
-                        <span class="material-symbols-outlined text-[32px] text-emerald-800">check_circle</span>
-                    </div>
-                    <span class="font-label-sm text-label-sm text-secondary uppercase tracking-widest mb-1 font-semibold">Transaksi Dikonfirmasi</span>
-                    <h3 class="font-headline-md text-headline-sm lg:text-headline-md text-primary font-medium font-serif">
-                        DP Berhasil Diterima & Slot Vendor Terkunci
-                    </h3>
-                    <p class="font-body-sm text-body-sm text-on-surface-variant mt-2 leading-relaxed max-w-sm">
-                        Selamat, <strong>{{ $groomName }} & {{ $brideName }}</strong>! Jadwal <strong>{{ date('d F Y', strtotime($eventDate)) }}</strong> resmi diproteksi dalam sistem Escrow Temu Janji.
-                    </p>
+                    @if($paymentSimulationStatus === 'success')
+                        <div class="w-16 h-16 rounded-full bg-emerald-100 text-emerald-800 flex items-center justify-center mb-5 shadow-sm">
+                            <span class="material-symbols-outlined text-[32px]">check_circle</span>
+                        </div>
+                        <span class="font-label-sm text-label-sm text-emerald-700 uppercase tracking-widest mb-1 font-semibold">Webhook Midtrans Terverifikasi</span>
+                        <h3 class="font-headline-md text-headline-sm lg:text-headline-md text-primary font-medium font-serif">
+                            DP Berhasil Diterima & Slot Vendor Terkunci
+                        </h3>
+                        <p class="font-body-sm text-body-sm text-on-surface-variant mt-2 leading-relaxed max-w-sm">
+                            Selamat, <strong>{{ $groomName }} &amp; {{ $brideName }}</strong>! Tanggal <strong>{{ date('d F Y', strtotime($eventDate)) }}</strong> telah dikunci otomatis (BR-08).
+                        </p>
+                    @elseif($paymentSimulationStatus === 'failed')
+                        <div class="w-16 h-16 rounded-full bg-red-100 text-red-700 flex items-center justify-center mb-5 shadow-sm">
+                            <span class="material-symbols-outlined text-[32px]">error</span>
+                        </div>
+                        <span class="font-label-sm text-label-sm text-red-700 uppercase tracking-widest mb-1 font-semibold">Pembayaran Kedaluwarsa / Gagal</span>
+                        <h3 class="font-headline-md text-headline-sm text-primary font-medium font-serif">
+                            Transaksi Belum Terselesaikan
+                        </h3>
+                        <p class="font-body-sm text-body-sm text-on-surface-variant mt-2 leading-relaxed max-w-sm">
+                            Sesuai FR-28, Anda dapat mengulangi transaksi pembayaran untuk pesanan yang sama tanpa membuat ulang pesanan.
+                        </p>
+                    @else
+                        <div class="w-16 h-16 rounded-full bg-secondary-container text-on-secondary-fixed flex items-center justify-center mb-5 shadow-sm">
+                            <span class="material-symbols-outlined text-[32px] text-primary">payments</span>
+                        </div>
+                        <span class="font-label-sm text-label-sm text-secondary uppercase tracking-widest mb-1 font-semibold">Midtrans Snap Sandbox</span>
+                        <h3 class="font-headline-md text-headline-sm text-primary font-medium font-serif">
+                            Selesaikan Pembayaran DP 30%
+                        </h3>
+                        <p class="font-body-sm text-body-sm text-on-surface-variant mt-2 leading-relaxed max-w-sm">
+                            Pesanan tercatat dalam masa tunggu 24 jam (BR-07). Gunakan tombol simulasi webhook di bawah untuk menyelesaikan pembayaran sandbox.
+                        </p>
+                    @endif
 
                     <!-- Order Summary Card -->
-                    <div class="w-full bg-surface-container-lowest rounded-xl p-5 border border-secondary-container/80 text-left my-6 space-y-2.5">
-                        <div class="flex justify-between items-center font-body-sm text-body-sm">
+                    <div class="w-full bg-surface-container-lowest rounded-xl p-5 border border-secondary-container/80 text-left my-5 space-y-2 text-xs">
+                        <div class="flex justify-between items-center">
                             <span class="text-secondary">Nomor Pesanan</span>
-                            <span class="font-mono font-bold text-primary">{{ $confirmedOrder ? $confirmedOrder->order_number : '#TJ-2026-88219' }}</span>
+                            <span class="font-mono font-bold text-primary">{{ $confirmedOrder?->order_number }}</span>
                         </div>
-                        <div class="flex justify-between items-center font-body-sm text-body-sm">
-                            <span class="text-secondary">Total DP 30% Terbayar</span>
+                        <div class="flex justify-between items-center">
+                            <span class="text-secondary">Snap Token Sandbox</span>
+                            <span class="font-mono text-[11px] text-on-surface-variant truncate max-w-[200px]">{{ $snapToken }}</span>
+                        </div>
+                        <div class="flex justify-between items-center">
+                            <span class="text-secondary">Total DP 30%</span>
                             <span class="font-bold text-primary font-serif">Rp {{ number_format($this->dpAmount, 0, ',', '.') }}</span>
                         </div>
-                        <div class="flex justify-between items-center font-body-sm text-body-sm">
-                            <span class="text-secondary">Metode Pembayaran</span>
-                            <span class="text-primary font-semibold uppercase">{{ strtoupper($paymentMethod) }} Virtual Account</span>
-                        </div>
-                        <div class="flex justify-between items-center font-body-sm text-body-sm pt-2 border-t border-secondary-container/50">
-                            <span class="text-secondary">Status Escrow</span>
-                            <span class="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800 bg-emerald-50 px-2.5 py-0.5 rounded-full">
-                                <span class="material-symbols-outlined text-[13px] fill-1">verified</span> TERKUNCI & AMAN
-                            </span>
+                        <div class="flex justify-between items-center pt-2 border-t border-secondary-container/50">
+                            <span class="text-secondary">Status Pesanan</span>
+                            <span class="font-bold text-primary">{{ $confirmedOrder?->status_label }}</span>
                         </div>
                     </div>
 
-                    <!-- Action Buttons -->
-                    <div class="w-full flex flex-col gap-3">
-                        <button type="button" wire:click="closeModal" class="w-full py-3.5 px-5 rounded-xl bg-primary text-on-primary font-label-md text-label-md text-center hover:bg-neutral-800 transition-colors shadow-sm font-semibold">
-                            Unduh Tanda Terima Digital (PDF)
-                        </button>
-                        <a href="{{ route('home') }}" class="w-full py-3 px-5 rounded-xl border border-primary text-primary font-label-md text-label-md hover:bg-surface-container transition-colors text-center font-medium">
+                    <!-- Sandbox Actions -->
+                    <div class="w-full flex flex-col gap-2.5">
+                        @if($paymentSimulationStatus === 'pending')
+                            <button type="button" wire:click="simulatePaymentSuccess" class="w-full py-3.5 px-5 rounded-xl bg-emerald-700 text-white text-xs font-semibold hover:bg-emerald-800 transition-colors shadow-sm">
+                                Simulasi Pembayaran DP Sukses (Webhook Settlement)
+                            </button>
+                            <button type="button" wire:click="simulatePaymentFailed" class="w-full py-2.5 px-5 rounded-xl border border-red-300 text-red-700 text-xs font-semibold hover:bg-red-50 transition-colors">
+                                Simulasi Pembayaran Kedaluwarsa / Gagal
+                            </button>
+                        @elseif($paymentSimulationStatus === 'failed')
+                            <button type="button" wire:click="retryDpPayment" class="w-full py-3.5 px-5 rounded-xl bg-primary text-on-primary text-xs font-semibold hover:bg-neutral-800 transition-colors shadow-sm">
+                                Ulangi Pembayaran DP (Buat Snap Token Baru)
+                            </button>
+                        @endif
+
+                        <a href="{{ route('customer.orders') }}" class="w-full py-3 px-5 rounded-xl bg-primary text-on-primary text-xs font-semibold hover:bg-neutral-800 transition-colors text-center">
+                            Lihat Pesanan Saya &amp; Riwayat
+                        </a>
+                        <a href="{{ route('home') }}" class="w-full py-2.5 px-5 rounded-xl border border-primary/40 text-primary text-xs font-medium hover:bg-surface-container transition-colors text-center">
                             Kembali ke Beranda
                         </a>
                     </div>

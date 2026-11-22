@@ -13,6 +13,11 @@ class OrderItem extends Model
 
     protected $guarded = [];
 
+    protected $casts = [
+        'commission_rate' => 'float',
+        'completed_at' => 'datetime',
+    ];
+
     public function order(): BelongsTo
     {
         return $this->belongsTo(Order::class);
@@ -48,4 +53,3 @@ class OrderItem extends Model
         return 'Rp ' . number_format($this->price, 0, ',', '.');
     }
 }
-

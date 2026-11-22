@@ -57,11 +57,21 @@
             <div>
                 <div class="flex flex-wrap items-center gap-2 mb-3">
                     <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-surface-container text-on-surface border border-secondary-container">
-                        {{ $vendor->category }}
+                        {{ $vendor->categoryRef?->name ?? $vendor->category }}
                     </span>
-                    <span class="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold bg-surface-container-lowest text-primary border border-primary">
-                        Terverifikasi <span class="material-symbols-outlined text-[13px] fill-1">verified</span>
-                    </span>
+                    @if($planBadge === 'Premium')
+                        <span class="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-amber-900 text-amber-100">
+                            <span class="material-symbols-outlined text-[13px] fill-1">crown</span> Badge Premium
+                        </span>
+                    @elseif($planBadge === 'Pro')
+                        <span class="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-primary text-on-primary">
+                            <span class="material-symbols-outlined text-[13px] fill-1">verified</span> Badge Pro
+                        </span>
+                    @else
+                        <span class="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold bg-surface-container-lowest text-primary border border-primary">
+                            Terverifikasi <span class="material-symbols-outlined text-[13px] fill-1">verified</span>
+                        </span>
+                    @endif
                     <span class="inline-flex items-center gap-1 text-xs font-medium text-secondary ml-1">
                         <span class="material-symbols-outlined text-amber-500 text-sm fill-1">star</span>
                         <strong class="text-primary font-semibold">{{ number_format($vendor->rating, 1) }}</strong> ({{ $vendor->reviews_count }} Ulasan)
@@ -90,7 +100,7 @@
                     <button type="button" 
                             wire:click="$set('activeTab', 'paket')" 
                             class="pb-3 text-sm md:text-base font-semibold tracking-wide transition-colors {{ $activeTab === 'paket' ? 'border-b-2 border-primary text-primary' : 'border-b-2 border-transparent text-secondary hover:text-primary' }}">
-                        Pilihan Paket ({{ $vendor->packages->count() }})
+                        Pilihan Paket ({{ $activePackages->count() }})
                     </button>
                     <button type="button" 
                             wire:click="$set('activeTab', 'ulasan')" 
@@ -175,7 +185,7 @@
                     </h2>
                     <p class="text-xs text-secondary mb-4">Klik paket untuk memilih dan memperbarui rincian kalkulasi di samping.</p>
                     
-                    @foreach($vendor->packages as $pkg)
+                    @forelse($activePackages as $pkg)
                         <div wire:click="selectPackage({{ $pkg->id }})" 
                              class="p-6 rounded-2xl border-2 transition-all cursor-pointer {{ $selectedPackageId === $pkg->id ? 'border-primary bg-surface-container-low/80 shadow-md ring-2 ring-primary' : 'border-secondary-container bg-surface-container-lowest hover:border-primary/50' }}">
                             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-3">
@@ -196,7 +206,7 @@
                             <div class="pt-3 border-t border-secondary-container/60">
                                 <span class="text-[11px] uppercase tracking-wider font-semibold text-secondary block mb-2">Item Termasuk:</span>
                                 <ul class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-primary">
-                                    @foreach($pkg->features as $item)
+                                    @foreach($pkg->features ?? [] as $item)
                                         <li class="flex items-center gap-2">
                                             <span class="material-symbols-outlined text-[15px] text-emerald-600">check</span>
                                             <span>{{ $item }}</span>
@@ -205,7 +215,11 @@
                                 </ul>
                             </div>
                         </div>
-                    @endforeach
+                    @empty
+                        <div class="p-6 rounded-2xl bg-surface-container-low border border-secondary-container text-center text-xs text-on-surface-variant">
+                            Saat ini belum ada paket aktif untuk vendor ini.
+                        </div>
+                    @endforelse
                 </div>
 
             @elseif($activeTab === 'ulasan')
@@ -266,70 +280,61 @@
                     </p>
                 </div>
 
-                <!-- Availability Calendar -->
+                <!-- Dynamic Availability Calendar (FR-11, BR-04) -->
                 <div class="mb-5">
                     <div class="flex items-center justify-between mb-2">
                         <label class="text-xs font-semibold uppercase tracking-wider text-primary">Cek Ketersediaan Tanggal</label>
-                        <span class="text-xs font-semibold text-primary">Oktober 2026</span>
+                        <div class="flex items-center gap-1.5">
+                            <button type="button" wire:click="prevMonth" class="p-1 rounded hover:bg-[#E8DCC4] text-primary">
+                                <span class="material-symbols-outlined text-base">chevron_left</span>
+                            </button>
+                            <span class="text-xs font-semibold text-primary capitalize">{{ $monthLabel }}</span>
+                            <button type="button" wire:click="nextMonth" class="p-1 rounded hover:bg-[#E8DCC4] text-primary">
+                                <span class="material-symbols-outlined text-base">chevron_right</span>
+                            </button>
+                        </div>
                     </div>
                     
-                    <!-- Calendar View -->
                     <div class="bg-surface-container-lowest rounded-xl p-3 border border-[#E8DCC4]">
                         <div class="grid grid-cols-7 text-center text-[10px] text-secondary font-semibold mb-2">
-                            <span>Min</span><span>Sen</span><span>Sel</span><span>Rab</span><span>Kam</span><span>Jum</span><span>Sab</span>
+                            <span>Sen</span><span>Sel</span><span>Rab</span><span>Kam</span><span>Jum</span><span>Sab</span><span>Min</span>
                         </div>
-                        <div class="grid grid-cols-7 text-center text-xs gap-y-1.5 font-medium">
-                            <span class="text-secondary/40 text-[11px]">28</span>
-                            <span class="text-secondary/40 text-[11px]">29</span>
-                            <span class="text-secondary/40 text-[11px]">30</span>
-                            <span class="py-1 cursor-pointer hover:bg-[#F3EBDD] rounded">1</span>
-                            <span class="py-1 cursor-pointer hover:bg-[#F3EBDD] rounded">2</span>
-                            <span class="py-1 cursor-pointer hover:bg-[#F3EBDD] rounded">3</span>
-                            <span class="py-1 cursor-pointer hover:bg-[#F3EBDD] rounded">4</span>
-                            <span class="py-1 cursor-pointer hover:bg-[#F3EBDD] rounded">5</span>
-                            <span class="py-1 cursor-pointer hover:bg-[#F3EBDD] rounded">6</span>
-                            <span class="py-1 cursor-pointer hover:bg-[#F3EBDD] rounded">7</span>
-                            <span class="py-1 cursor-pointer hover:bg-[#F3EBDD] rounded">8</span>
-                            <span class="py-1 cursor-pointer hover:bg-[#F3EBDD] rounded">9</span>
-                            <span class="py-1 cursor-pointer hover:bg-[#F3EBDD] rounded">10</span>
-                            <span class="line-through text-neutral-400 py-1" title="Sudah Terisi">11</span>
-                            <span class="py-1 cursor-pointer hover:bg-[#F3EBDD] rounded">12</span>
-                            <span class="py-1 cursor-pointer hover:bg-[#F3EBDD] rounded">13</span>
-                            <span class="py-1 cursor-pointer hover:bg-[#F3EBDD] rounded">14</span>
-                            <span class="py-1 cursor-pointer hover:bg-[#F3EBDD] rounded">15</span>
-                            <span class="py-1 cursor-pointer hover:bg-[#F3EBDD] rounded">16</span>
-                            <span class="py-1 cursor-pointer hover:bg-[#F3EBDD] rounded">17</span>
-                            <span class="line-through text-neutral-400 py-1" title="Sudah Terisi">18</span>
-                            <span class="py-1 cursor-pointer hover:bg-[#F3EBDD] rounded">19</span>
-                            <span class="py-1 cursor-pointer hover:bg-[#F3EBDD] rounded">20</span>
-                            <span class="py-1 cursor-pointer hover:bg-[#F3EBDD] rounded">21</span>
-                            <span class="py-1 cursor-pointer hover:bg-[#F3EBDD] rounded">22</span>
-                            <span class="py-1 cursor-pointer hover:bg-[#F3EBDD] rounded">23</span>
-                            <!-- Selected Date 24 -->
-                            <div class="relative py-1 bg-primary text-white rounded font-bold cursor-pointer">
-                                24
-                                <span class="absolute bottom-0.5 left-1/2 -translate-x-1/2 w-1 h-1 bg-white rounded-full"></span>
-                            </div>
-                            <span class="py-1 cursor-pointer hover:bg-[#F3EBDD] rounded">25</span>
-                            <span class="py-1 cursor-pointer hover:bg-[#F3EBDD] rounded">26</span>
-                            <span class="py-1 cursor-pointer hover:bg-[#F3EBDD] rounded">27</span>
-                            <span class="py-1 cursor-pointer hover:bg-[#F3EBDD] rounded">28</span>
-                            <span class="py-1 cursor-pointer hover:bg-[#F3EBDD] rounded">29</span>
-                            <span class="py-1 cursor-pointer hover:bg-[#F3EBDD] rounded">30</span>
-                            <span class="py-1 cursor-pointer hover:bg-[#F3EBDD] rounded">31</span>
+                        <div class="grid grid-cols-7 text-center text-xs gap-1 font-medium">
+                            @foreach($calendarDays as $cell)
+                                @if(is_null($cell))
+                                    <span></span>
+                                @elseif($cell['unavailable'])
+                                    <span class="line-through text-neutral-400 py-1 cursor-not-allowed" title="Tidak tersedia">{{ $cell['day'] }}</span>
+                                @elseif($cell['selected'])
+                                    <button type="button" wire:click="selectDate('{{ $cell['date'] }}')" class="relative py-1 bg-primary text-white rounded font-bold cursor-pointer">
+                                        {{ $cell['day'] }}
+                                        <span class="absolute bottom-0.5 left-1/2 -translate-x-1/2 w-1 h-1 bg-white rounded-full"></span>
+                                    </button>
+                                @else
+                                    <button type="button" wire:click="selectDate('{{ $cell['date'] }}')" class="py-1 cursor-pointer hover:bg-[#F3EBDD] rounded text-primary">
+                                        {{ $cell['day'] }}
+                                    </button>
+                                @endif
+                            @endforeach
                         </div>
                     </div>
 
                     <div class="flex items-center justify-between text-[11px] text-secondary mt-2 px-1">
                         <span class="flex items-center gap-1.5">
                             <span class="w-2 h-2 rounded-full bg-primary inline-block"></span>
-                            Tanggal Dipilih (24 Okt)
+                            Dipilih ({{ \Carbon\Carbon::parse($bookingDate)->format('d M Y') }})
                         </span>
                         <span class="flex items-center gap-1.5">
                             <span class="line-through text-neutral-400">11</span>
-                            Sudah Terisi
+                            Terpesan/Blokir
                         </span>
                     </div>
+
+                    @if($bookingError)
+                        <div class="mt-2 p-2.5 rounded-lg bg-red-50 border border-red-200 text-red-700 text-[11px] font-medium">
+                            {{ $bookingError }}
+                        </div>
+                    @endif
                 </div>
 
                 <!-- Form Fields -->

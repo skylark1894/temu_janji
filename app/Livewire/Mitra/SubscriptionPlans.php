@@ -2,37 +2,45 @@
 
 namespace App\Livewire\Mitra;
 
+use App\Models\Payment;
 use App\Models\SubscriptionPlan;
 use App\Models\Vendor;
-use App\Models\VendorSubscription;
+use App\Services\MidtransService;
+use App\Services\SubscriptionService;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Component;
 
 class SubscriptionPlans extends Component
 {
     public $vendorId;
-    public $billingCycle = 'monthly'; // monthly, yearly
-    public $activePlanSlug = 'pro'; // current active tier
+    public $billingCycle = 'monthly'; // monthly, yearly (10x monthly)
+    public $activePlanSlug = 'free';
     public $successMessage = null;
-
-    // FAQ state
+    public $errorMessage = null;
     public $activeFaq = null;
+
+    // Interactive Break-Even Sales Simulator (Business Model Sec 5)
+    public $simulatedMonthlySales = 10000000;
+
+    // Midtrans Subscription Sandbox Modal (FR-33)
+    public $paymentModalOpen = false;
+    public $pendingPaymentId = null;
+    public $pendingAmount = 0;
+    public $pendingPlanName = '';
 
     public function mount()
     {
-        $user = Auth::user();
-        $vendor = $user?->vendor ?? ($user?->isAdmin() ? Vendor::first() : null);
-        $this->vendorId = $vendor ? $vendor->id : null;
-
+        $vendor = $this->resolveVendor();
+        $this->vendorId = $vendor?->id;
         if ($vendor) {
-            $sub = VendorSubscription::where('vendor_id', $vendor->id)
-                ->where('status', 'active')
-                ->latest()
-                ->first();
-            if ($sub && $sub->plan) {
-                $this->activePlanSlug = $sub->plan->slug;
-            }
+            $this->activePlanSlug = $vendor->effectivePlan()?->slug ?? 'free';
         }
+    }
+
+    protected function resolveVendor(): ?Vendor
+    {
+        $user = Auth::user();
+        return $user?->vendor ?? ($this->vendorId ? Vendor::find($this->vendorId) : ($user?->isAdmin() ? Vendor::first() : null));
     }
 
     public function toggleBilling($cycle)
@@ -45,48 +53,84 @@ class SubscriptionPlans extends Component
         $this->activeFaq = ($this->activeFaq === $index) ? null : $index;
     }
 
-    public function choosePlan($slug)
+    public function startTrial($slug, SubscriptionService $subService)
     {
-        $user = Auth::user();
-        $vendor = $user?->vendor ?? ($this->vendorId ? Vendor::find($this->vendorId) : ($user?->isAdmin() ? Vendor::first() : null));
-        $plan = SubscriptionPlan::where('slug', $slug)->first();
+        $this->resetAlerts();
+        $vendor = $this->resolveVendor();
+        $plan = SubscriptionPlan::where('slug', $slug)->firstOrFail();
 
-        if ($vendor && $plan) {
-            $price = $plan->price;
-            if ($this->billingCycle === 'yearly') {
-                $price = (int)round($plan->price * 12 * 0.8);
-            }
+        $res = $subService->startTrial($vendor, $plan, $this->billingCycle);
+        if (!$res['success']) {
+            $this->errorMessage = $res['message'];
+            return;
+        }
 
-            // Update or create subscription
-            VendorSubscription::create([
-                'vendor_id' => $vendor->id,
-                'subscription_plan_id' => $plan->id,
-                'start_date' => now(),
-                'end_date' => $this->billingCycle === 'yearly' ? now()->addYear() : now()->addMonth(),
-                'status' => 'active',
-                'price_paid' => $price,
-            ]);
+        $this->activePlanSlug = $plan->slug;
+        $this->successMessage = $res['message'];
+        $this->dispatch('toast', message: $this->successMessage);
+    }
 
-            // Update vendor commission rate according to plan
-            $vendor->update([
-                'commission_rate' => $plan->commission_rate,
-            ]);
+    public function choosePlan($slug, SubscriptionService $subService, MidtransService $midtrans)
+    {
+        $this->resetAlerts();
+        $vendor = $this->resolveVendor();
+        $plan = SubscriptionPlan::where('slug', $slug)->firstOrFail();
 
-            $this->activePlanSlug = $slug;
-            $this->successMessage = "Selamat! Paket langganan Anda berhasil diperbarui menjadi {$plan->name}. Komisi baru: {$plan->commission_rate}%.";
+        $result = $subService->changePlan($vendor, $plan, $this->billingCycle, $midtrans);
+
+        if ($result['mode'] === 'payment_required') {
+            $this->pendingPaymentId = $result['payment']['payment_id'];
+            $this->pendingAmount = $result['amount'];
+            $this->pendingPlanName = $plan->name;
+            $this->paymentModalOpen = true;
+            return;
+        }
+
+        $this->activePlanSlug = $vendor->fresh()->effectivePlan()?->slug ?? $plan->slug;
+        $this->successMessage = $result['message'];
+        $this->dispatch('toast', message: $this->successMessage);
+    }
+
+    public function simulateSubscriptionPayment(MidtransService $midtrans)
+    {
+        if (!$this->pendingPaymentId) {
+            return;
+        }
+        $payment = Payment::find($this->pendingPaymentId);
+        if ($payment) {
+            $midtrans->simulateSandboxWebhook($payment, 'settlement');
+            $vendor = $this->resolveVendor();
+            $this->activePlanSlug = $vendor?->fresh()?->effectivePlan()?->slug ?? $this->activePlanSlug;
+            $this->paymentModalOpen = false;
+            $this->pendingPaymentId = null;
+            $this->successMessage = "Pembayaran paket {$this->pendingPlanName} terverifikasi! Tarif komisi & fitur Anda langsung aktif.";
             $this->dispatch('toast', message: $this->successMessage);
         }
     }
 
+    public function closePaymentModal()
+    {
+        $this->paymentModalOpen = false;
+        $this->pendingPaymentId = null;
+    }
+
+    protected function resetAlerts()
+    {
+        $this->successMessage = null;
+        $this->errorMessage = null;
+    }
+
     public function render()
     {
-        $user = Auth::user();
-        $vendor = $user?->vendor ?? ($this->vendorId ? Vendor::find($this->vendorId) : ($user?->isAdmin() ? Vendor::first() : null));
-        $plans = SubscriptionPlan::all();
+        $vendor = $this->resolveVendor();
+        $plans = SubscriptionPlan::where('is_active', true)->orderBy('catalog_priority')->get();
+        $activeSub = $vendor?->activeSubscription()->with(['plan', 'pendingPlan'])->first();
+        $this->activePlanSlug = $vendor?->effectivePlan()?->slug ?? 'free';
 
         return view('livewire.mitra.subscription-plans', [
             'vendor' => $vendor,
             'plans' => $plans,
+            'activeSub' => $activeSub,
         ])->layout('components.layouts.mitra', [
             'title' => 'Paket Langganan Mitra - Temu Janji'
         ]);

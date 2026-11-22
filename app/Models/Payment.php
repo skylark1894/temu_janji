@@ -22,9 +22,13 @@ class Payment extends Model
         return $this->belongsTo(Order::class);
     }
 
+    public function vendorSubscription(): BelongsTo
+    {
+        return $this->belongsTo(VendorSubscription::class);
+    }
+
     public function getFormattedAmountAttribute(): string
     {
         return 'Rp ' . number_format($this->amount, 0, ',', '.');
     }
 }
-

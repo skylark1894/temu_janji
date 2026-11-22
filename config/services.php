@@ -44,9 +44,14 @@ return [
     ],
 
     'llm' => [
-        'provider' => env('LLM_PROVIDER', 'gemini'), // gemini, openai, mock
+        'provider' => env('LLM_PROVIDER', 'gemini'),
         'api_key' => env('LLM_API_KEY', ''),
-        'model' => env('LLM_MODEL', 'gemini-1.5-flash'),
+        'base_url' => env('LLM_BASE_URL', 'https://generativelanguage.googleapis.com/v1beta'),
+        'model' => env('LLM_MODEL', 'gemini-3.5-flash-lite'),
+        'fallback_models' => array_values(array_filter(array_map('trim', explode(',', env('LLM_FALLBACK_MODELS', 'gemini-3.1-flash-lite,gemini-3-flash-preview,gemini-3.8-flash'))))),
+        'embedding_model' => env('LLM_EMBEDDING_MODEL', 'gemini-embedding-001'),
+        'timeout' => (int) env('LLM_TIMEOUT', 15),
+        'enable_in_testing' => false,
     ],
 
 ];

@@ -93,6 +93,12 @@ class MitraPortalTest extends TestCase
         $response->assertSee('Pilihan Paket Kemitraan yang Menyesuaikan Skala Usaha Anda');
     }
 
+    public function test_vendor_can_access_mitra_profile_manager(): void
+    {
+        $response = $this->actingAs($this->vendorUser)->get('/mitra/profil');
+        $response->assertStatus(200);
+    }
+
     public function test_livewire_services_manager_component_as_vendor(): void
     {
         Livewire::actingAs($this->vendorUser)
@@ -108,8 +114,8 @@ class MitraPortalTest extends TestCase
     {
         Livewire::actingAs($this->vendorUser)
             ->test(IncomingOrders::class)
-            ->call('setFilter', 'menunggu')
-            ->assertSet('activeFilter', 'menunggu')
+            ->call('setFilter', 'pending')
+            ->assertSet('activeFilter', 'pending')
             ->call('setFilter', 'all')
             ->assertSet('activeFilter', 'all');
     }

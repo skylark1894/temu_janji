@@ -51,7 +51,7 @@
                 @error('name') <span class="text-[11px] text-red-600 font-medium">{{ $message }}</span> @enderror
             </div>
 
-            <!-- If Vendor: Vendor Name & Category -->
+            <!-- If Vendor: Vendor Name, Category, City, Description & Verification Document (FR-05) -->
             @if($role === 'vendor')
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-2xl bg-secondary-container/20 border border-secondary-container/60">
                     <div class="space-y-1 sm:col-span-2">
@@ -74,6 +74,21 @@
                         <label for="city" class="font-label-sm text-xs font-semibold text-on-surface block">Kota Domisili</label>
                         <input wire:model.defer="city" id="city" type="text" placeholder="Contoh: Jakarta Selatan"
                                class="w-full bg-surface-container-lowest px-3.5 py-2 rounded-xl border border-outline-variant/40 text-xs text-on-surface outline-none focus:border-primary">
+                    </div>
+
+                    <div class="space-y-1 sm:col-span-2">
+                        <label for="description" class="font-label-sm text-xs font-semibold text-on-surface block">Deskripsi Singkat Usaha</label>
+                        <textarea wire:model.defer="description" id="description" rows="2" placeholder="Ceritakan keunggulan dan spesialisasi layanan pernikahan Anda..."
+                                  class="w-full bg-surface-container-lowest px-3.5 py-2 rounded-xl border border-outline-variant/40 text-xs text-on-surface outline-none focus:border-primary resize-none"></textarea>
+                        @error('description') <span class="text-[11px] text-red-600 font-medium">{{ $message }}</span> @enderror
+                    </div>
+
+                    <div class="space-y-1 sm:col-span-2">
+                        <label for="documentNotes" class="font-label-sm text-xs font-semibold text-on-surface block">Dokumen Pendukung / NIB / Tautan Portofolio *</label>
+                        <input wire:model.defer="documentNotes" id="documentNotes" type="text" placeholder="Contoh: NIB 2026008192 • instagram.com/atelier_nikah"
+                               class="w-full bg-surface-container-lowest px-3.5 py-2 rounded-xl border border-outline-variant/40 text-xs text-on-surface outline-none focus:border-primary">
+                        <p class="text-[10px] text-on-surface-variant">Pendaftaran vendor berstatus <strong>Pending</strong> hingga diverifikasi oleh Admin.</p>
+                        @error('documentNotes') <span class="text-[11px] text-red-600 font-medium">{{ $message }}</span> @enderror
                     </div>
                 </div>
             @endif

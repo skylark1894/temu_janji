@@ -2,8 +2,8 @@
 
 namespace App\Livewire;
 
-use App\Models\Vendor;
 use App\Models\Review;
+use App\Models\Vendor;
 use Livewire\Component;
 
 class Home extends Component
@@ -23,8 +23,16 @@ class Home extends Component
 
     public function render()
     {
-        $featuredVendors = Vendor::with(['packages', 'reviews'])->take(6)->get();
-        $reviews = Review::with('vendor')->take(3)->get();
+        // FR-06 & BM Sec 3: Only active vendors, sorted by subscription priority -> rating
+        $featuredVendors = Vendor::active()
+            ->with(['activePackages', 'reviews', 'activeSubscription.plan'])
+            ->orderByRaw("COALESCE((SELECT sp.catalog_priority FROM vendor_subscriptions vs JOIN subscription_plans sp ON vs.subscription_plan_id = sp.id WHERE vs.vendor_id = vendors.id AND vs.status IN ('active','trialing','grace_period') ORDER BY vs.id DESC LIMIT 1), 1) DESC")
+            ->orderByDesc('is_featured')
+            ->orderByDesc('rating')
+            ->take(6)
+            ->get();
+
+        $reviews = Review::with('vendor')->latest()->take(3)->get();
 
         return view('livewire.home', [
             'featuredVendors' => $featuredVendors,

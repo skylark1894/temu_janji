@@ -90,11 +90,11 @@
                                     Semua Kategori
                                 </span>
                             </label>
-                            @foreach($categories as $catKey => $catLabel)
+                            @foreach($categories as $cat)
                                 <label class="flex items-center gap-3 cursor-pointer group">
-                                    <input type="radio" wire:model.live="selectedCategory" value="{{ $catKey }}" class="w-4 h-4 text-primary focus:ring-0 accent-primary cursor-pointer"/>
-                                    <span class="font-body-sm text-body-sm {{ $selectedCategory === $catKey ? 'text-primary font-semibold' : 'text-on-surface-variant' }} group-hover:text-primary transition-colors">
-                                        {{ $catLabel }}
+                                    <input type="radio" wire:model.live="selectedCategory" value="{{ $cat->slug }}" class="w-4 h-4 text-primary focus:ring-0 accent-primary cursor-pointer"/>
+                                    <span class="font-body-sm text-body-sm {{ $selectedCategory === $cat->slug ? 'text-primary font-semibold' : 'text-on-surface-variant' }} group-hover:text-primary transition-colors">
+                                        {{ $cat->name }}
                                     </span>
                                 </label>
                             @endforeach
@@ -182,18 +182,27 @@
                                     <img src="{{ $vendor->image_url }}" alt="{{ $vendor->name }}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"/>
                                     
                                     <div class="absolute top-3 left-3 flex flex-wrap gap-1.5">
-                                        @if($vendor->badge)
+                                        @php
+                                            $planBadge = $vendor->effectivePlan()?->badge_label;
+                                        @endphp
+                                        @if($planBadge === 'Premium')
+                                            <span class="bg-amber-900 text-amber-100 font-label-sm text-label-sm px-2.5 py-1 rounded-full flex items-center gap-1 shadow-sm font-bold">
+                                                <span class="material-symbols-outlined text-[13px] fill-1">crown</span>
+                                                Badge Premium
+                                            </span>
+                                        @elseif($planBadge === 'Pro')
+                                            <span class="bg-primary text-on-primary font-label-sm text-label-sm px-2.5 py-1 rounded-full flex items-center gap-1 shadow-sm font-bold">
+                                                <span class="material-symbols-outlined text-[13px] fill-1">verified</span>
+                                                Badge Pro
+                                            </span>
+                                        @elseif($vendor->badge)
                                             <span class="bg-secondary-fixed text-on-secondary-fixed font-label-sm text-label-sm px-2.5 py-1 rounded-full flex items-center gap-1 shadow-sm font-semibold">
                                                 <span class="material-symbols-outlined text-[13px] fill-1">workspace_premium</span>
                                                 {{ $vendor->badge }}
                                             </span>
                                         @endif
                                         <span class="bg-surface-container-lowest/90 backdrop-blur-sm text-primary font-label-sm text-label-sm px-2.5 py-1 rounded-full shadow-sm">
-                                            {{ $vendor->category }}
-                                        </span>
-                                        <span class="bg-surface-container-lowest/90 backdrop-blur-sm text-primary font-label-sm text-label-sm px-2.5 py-1 rounded-full flex items-center gap-1 shadow-sm">
-                                            <span class="material-symbols-outlined text-[13px] text-primary fill-1">check_circle</span>
-                                            Terverifikasi
+                                            {{ $vendor->categoryRef?->name ?? $vendor->category }}
                                         </span>
                                     </div>
 

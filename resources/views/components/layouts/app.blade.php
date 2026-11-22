@@ -142,18 +142,48 @@
                 </a>
                 <a href="{{ route('checkout') }}" 
                    class="font-body-md text-body-md transition-all underline-offset-8 {{ request()->routeIs('checkout') ? 'text-primary font-semibold underline decoration-secondary' : 'text-on-surface-variant hover:text-primary hover:underline decoration-secondary-container' }}">
-                    Checkout & Pesanan
+                    Checkout
                 </a>
+                @auth
+                    @if(Auth::user()->role === 'customer')
+                        <a href="{{ route('customer.orders') }}" 
+                           class="font-body-md text-body-md transition-all underline-offset-8 {{ request()->routeIs('customer.orders') ? 'text-primary font-semibold underline decoration-secondary' : 'text-on-surface-variant hover:text-primary hover:underline decoration-secondary-container' }}">
+                            Pesanan Saya
+                        </a>
+                    @endif
+                @endauth
             </nav>
 
             <!-- Right CTAs & Auth Controls -->
             <div class="flex items-center gap-3 shrink-0" x-data="{ userMenuOpen: false }">
-                <a href="{{ route('mitra.dashboard') }}" class="hidden lg:inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-secondary-container/80 text-on-secondary-container font-label-md text-xs font-semibold hover:bg-secondary-container transition-colors duration-200" title="Akses Dashboard Mitra & Vendor">
-                    <span class="material-symbols-outlined text-[16px] text-primary">storefront</span>
-                    <span>Portal Mitra</span>
-                </a>
+                @guest
+                    <a href="{{ route('mitra.dashboard') }}" class="hidden lg:inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-secondary-container/80 text-on-secondary-container font-label-md text-xs font-semibold hover:bg-secondary-container transition-colors duration-200" title="Akses Dashboard Mitra & Vendor">
+                        <span class="material-symbols-outlined text-[16px] text-primary">storefront</span>
+                        <span>Portal Mitra</span>
+                    </a>
+                @else
+                    @if(Auth::user()->role === 'admin')
+                        <a href="{{ route('admin.dashboard') }}" class="hidden lg:inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-primary text-on-primary font-label-md text-xs font-semibold hover:bg-neutral-800 transition-colors duration-200" title="Akses Panel Admin">
+                            <span class="material-symbols-outlined text-[16px]">shield_person</span>
+                            <span>Panel Admin</span>
+                        </a>
+                    @elseif(Auth::user()->role === 'vendor')
+                        <a href="{{ route('mitra.dashboard') }}" class="hidden lg:inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-secondary-container/80 text-on-secondary-container font-label-md text-xs font-semibold hover:bg-secondary-container transition-colors duration-200" title="Akses Dashboard Mitra & Vendor">
+                            <span class="material-symbols-outlined text-[16px] text-primary">storefront</span>
+                            <span>Portal Mitra</span>
+                        </a>
+                    @else
+                        <a href="{{ route('customer.orders') }}" class="hidden lg:inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-secondary-container/80 text-on-secondary-container font-label-md text-xs font-semibold hover:bg-secondary-container transition-colors duration-200" title="Pantau Status & Pembayaran Pesanan">
+                            <span class="material-symbols-outlined text-[16px] text-primary">receipt_long</span>
+                            <span>Pesanan Saya</span>
+                        </a>
+                    @endif
+                @endguest
 
                 @auth
+                    <!-- Notification Bell -->
+                    <livewire:notification-bell />
+
                     <!-- Authenticated User Menu Dropdown -->
                     <div class="relative">
                         <button @click="userMenuOpen = !userMenuOpen" type="button" 
@@ -171,11 +201,24 @@
                             <div class="px-4 py-2 border-b border-outline-variant/20">
                                 <p class="font-bold text-on-surface truncate">{{ Auth::user()->name }}</p>
                                 <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-primary/10 text-primary uppercase tracking-wider">
-                                    {{ Auth::user()->role === 'vendor' ? 'Mitra Vendor' : (Auth::user()->role === 'admin' ? 'Admin' : 'Calon Pengantin') }}
+                                    {{ Auth::user()->role_label }}
                                 </span>
                             </div>
 
-                            @if(Auth::user()->isVendor())
+                            @if(Auth::user()->role === 'admin')
+                                <a href="{{ route('admin.dashboard') }}" class="flex items-center gap-2 px-4 py-2 hover:bg-surface-container transition-colors text-on-surface font-medium">
+                                    <span class="material-symbols-outlined text-base text-primary">shield_person</span>
+                                    <span>Panel Admin</span>
+                                </a>
+                                <a href="{{ route('admin.vendors') }}" class="flex items-center gap-2 px-4 py-2 hover:bg-surface-container transition-colors text-on-surface font-medium">
+                                    <span class="material-symbols-outlined text-base text-primary">verified_user</span>
+                                    <span>Verifikasi Vendor</span>
+                                </a>
+                                <a href="{{ route('mitra.dashboard') }}" class="flex items-center gap-2 px-4 py-2 hover:bg-surface-container transition-colors text-on-surface font-medium">
+                                    <span class="material-symbols-outlined text-base text-primary">storefront</span>
+                                    <span>Portal Mitra</span>
+                                </a>
+                            @elseif(Auth::user()->role === 'vendor')
                                 <a href="{{ route('mitra.dashboard') }}" class="flex items-center gap-2 px-4 py-2 hover:bg-surface-container transition-colors text-on-surface font-medium">
                                     <span class="material-symbols-outlined text-base text-primary">dashboard</span>
                                     <span>Dashboard Mitra</span>
@@ -184,12 +227,25 @@
                                     <span class="material-symbols-outlined text-base text-primary">sell</span>
                                     <span>Kelola Layanan</span>
                                 </a>
+                                <a href="{{ route('mitra.profil') }}" class="flex items-center gap-2 px-4 py-2 hover:bg-surface-container transition-colors text-on-surface font-medium">
+                                    <span class="material-symbols-outlined text-base text-primary">store</span>
+                                    <span>Profil Bisnis</span>
+                                </a>
                             @else
+                                <a href="{{ route('customer.orders') }}" class="flex items-center gap-2 px-4 py-2 hover:bg-surface-container transition-colors text-on-surface font-medium">
+                                    <span class="material-symbols-outlined text-base text-primary">receipt_long</span>
+                                    <span>Pesanan Saya</span>
+                                </a>
                                 <a href="{{ route('checkout') }}" class="flex items-center gap-2 px-4 py-2 hover:bg-surface-container transition-colors text-on-surface font-medium">
                                     <span class="material-symbols-outlined text-base text-primary">shopping_bag</span>
-                                    <span>Pesanan &amp; Checkout</span>
+                                    <span>Checkout</span>
                                 </a>
                             @endif
+
+                            <a href="{{ route('profile.settings') }}" class="flex items-center gap-2 px-4 py-2 hover:bg-surface-container transition-colors text-on-surface font-medium">
+                                <span class="material-symbols-outlined text-base text-primary">manage_accounts</span>
+                                <span>Pengaturan Profil</span>
+                            </a>
 
                             <div class="border-t border-outline-variant/20 mt-1 pt-1">
                                 <a href="{{ route('logout') }}" class="flex items-center gap-2 px-4 py-2 hover:bg-red-50 text-red-700 transition-colors font-semibold">

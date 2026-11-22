@@ -52,6 +52,11 @@ class User extends Authenticatable
         return $this->hasMany(RecommendationRequest::class);
     }
 
+    public function appNotifications(): HasMany
+    {
+        return $this->hasMany(AppNotification::class);
+    }
+
     public function isAdmin(): bool
     {
         return $this->role === 'admin';

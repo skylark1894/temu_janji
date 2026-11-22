@@ -85,11 +85,13 @@
                 </div>
                 <div>
                     <div class="flex items-baseline gap-2">
-                        <span class="font-display-lg text-3xl font-serif font-bold text-on-surface">{{ $totalPackages }}</span>
-                        <span class="text-xs text-primary font-semibold bg-secondary-container px-2 py-0.5 rounded-full">Aktif Publik</span>
+                        <span class="font-display-lg text-3xl font-serif font-bold text-on-surface">{{ $activePackages }}</span>
+                        <span class="text-xs text-primary font-semibold bg-secondary-container px-2 py-0.5 rounded-full">
+                            / {{ ($activePlan && !$activePlan->isUnlimitedServices()) ? $activePlan->max_services : '∞' }} ({{ $activePlan?->name ?? 'Free' }})
+                        </span>
                     </div>
                     <p class="font-body-md text-xs text-on-surface-variant mt-1.5 flex items-center gap-1 group-hover:text-primary transition-colors">
-                        <span>Atur tarif & persentase DP</span>
+                        <span>Atur tarif &amp; status layanan</span>
                         <span class="material-symbols-outlined text-sm group-hover:translate-x-1 transition-transform">arrow_forward</span>
                     </p>
                 </div>
@@ -140,35 +142,32 @@
 
                     <!-- Orders Table / List -->
                     <div class="divide-y divide-outline-variant/20 pt-2">
-                        @forelse($recentOrders as $order)
+                        @forelse($recentItems as $item)
+                            @php $order = $item->order; @endphp
                             <div class="py-4.5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-surface-container-low/60 p-3 rounded-xl transition-colors">
                                 <div class="flex items-center gap-3.5">
                                     <div class="w-11 h-11 rounded-full bg-secondary-container/80 flex items-center justify-center text-primary font-serif font-bold text-sm shrink-0">
-                                        {{ substr($order->couple_name, 0, 2) }}
+                                        {{ substr($order?->couple_name ?? 'TJ', 0, 2) }}
                                     </div>
                                     <div>
                                         <div class="flex items-center gap-2">
-                                            <h4 class="font-semibold text-on-surface text-sm sm:text-base">{{ $order->couple_name }}</h4>
-                                            @if($order->status == 'pending')
-                                                <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/10 text-amber-700">Menunggu</span>
-                                            @elseif(in_array($order->status, ['confirmed', 'down_payment_paid']))
-                                                <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-600/10 text-emerald-700">DP Terverifikasi</span>
-                                            @elseif($order->status == 'completed')
-                                                <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-primary/10 text-primary">Selesai</span>
-                                            @endif
+                                            <h4 class="font-semibold text-on-surface text-sm sm:text-base">{{ $order?->couple_name }}</h4>
+                                            <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold {{ $item->status === 'pending' ? 'bg-amber-500/10 text-amber-700' : ($item->status === 'completed' ? 'bg-emerald-600/10 text-emerald-700' : 'bg-primary/10 text-primary') }}">
+                                                {{ ucfirst($item->status) }}
+                                            </span>
                                         </div>
                                         <p class="text-xs text-on-surface-variant flex items-center gap-1 mt-0.5">
                                             <span class="material-symbols-outlined text-[14px] text-primary">calendar_month</span>
-                                            <span>{{ \Carbon\Carbon::parse($order->wedding_date)->format('d M Y') }}</span>
+                                            <span>{{ $order?->event_date?->format('d M Y') }}</span>
                                             <span>&bull;</span>
-                                            <span>{{ $order->guest_count ?? 300 }} Tamu</span>
+                                            <span>{{ $item->package?->name }}</span>
                                         </p>
                                     </div>
                                 </div>
                                 <div class="flex items-center justify-between sm:justify-end gap-4">
                                     <div class="text-left sm:text-right">
-                                        <p class="text-xs text-on-surface-variant">Total Nilai</p>
-                                        <p class="font-serif font-bold text-primary text-sm sm:text-base">Rp {{ number_format($order->total_price, 0, ',', '.') }}</p>
+                                        <p class="text-xs text-on-surface-variant">Nilai Item (Komisi {{ $item->commission_rate }}%)</p>
+                                        <p class="font-serif font-bold text-primary text-sm sm:text-base">{{ $item->formatted_price }}</p>
                                     </div>
                                     <a href="{{ route('mitra.pesanan') }}" class="p-2 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface transition-colors" title="Lihat Detail">
                                         <span class="material-symbols-outlined text-base">chevron_right</span>
@@ -236,24 +235,24 @@
                     </div>
                     
                     <div class="space-y-1">
-                        <span class="text-xs text-on-surface-variant">Dana Siap Dicairkan</span>
-                        <p class="font-serif font-bold text-2xl text-on-surface">Rp {{ number_format($escrowBalance * 0.6, 0, ',', '.') }}</p>
+                        <span class="text-xs text-on-surface-variant">Saldo Escrow &amp; Menunggu Pencairan Admin</span>
+                        <p class="font-serif font-bold text-2xl text-on-surface">Rp {{ number_format($escrowBalance, 0, ',', '.') }}</p>
                     </div>
 
                     <div class="p-3 rounded-xl bg-surface-container-low text-xs text-on-surface-variant space-y-1.5 border border-outline-variant/20">
                         <div class="flex justify-between">
-                            <span>Total Omzet Q2:</span>
+                            <span>Total Pendapatan Bersih:</span>
                             <span class="font-semibold text-on-surface">Rp {{ number_format($totalEarnings, 0, ',', '.') }}</span>
                         </div>
                         <div class="flex justify-between">
-                            <span>Potongan Komisi:</span>
-                            <span class="font-semibold text-emerald-700">7% (Hemat Pro)</span>
+                            <span>Tarif Komisi Saat Ini:</span>
+                            <span class="font-semibold text-emerald-700">{{ $activePlan?->commission_rate ?? $vendor?->commission_rate ?? 10 }}% ({{ $activePlan?->name ?? 'Free' }})</span>
                         </div>
                     </div>
 
                     <a href="{{ route('mitra.pendapatan') }}" class="w-full py-2.5 rounded-xl bg-primary text-on-primary font-semibold text-xs flex items-center justify-center gap-2 hover:bg-neutral-800 transition-colors shadow-sm">
                         <span class="material-symbols-outlined text-sm">account_balance_wallet</span>
-                        <span>Buka Modul Pendapatan &amp; Tarik Dana</span>
+                        <span>Buka Laporan Pendapatan &amp; Payout</span>
                     </a>
                 </div>
 
@@ -271,13 +270,13 @@
                 <!-- Subscription Tier Status -->
                 <div class="p-6 rounded-2xl bg-gradient-to-br from-secondary-container/40 to-surface-container-high border border-secondary-container space-y-4">
                     <div class="flex items-center justify-between">
-                        <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-primary text-white">PRO PARTNER</span>
-                        <span class="text-xs text-on-surface-variant">Aktif s/d 2027</span>
+                        <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-primary text-white uppercase">{{ $activePlan?->name ?? 'Free' }}</span>
+                        <span class="text-xs text-on-surface-variant font-semibold">Komisi {{ $activePlan?->commission_rate ?? 10 }}%</span>
                     </div>
                     <div>
-                        <h4 class="font-serif font-bold text-lg text-on-surface">Paket Kemitraan Pro</h4>
+                        <h4 class="font-serif font-bold text-lg text-on-surface">Paket {{ $activePlan?->name ?? 'Free' }}</h4>
                         <p class="text-xs text-on-surface-variant mt-1 leading-relaxed">
-                            Mendapatkan prioritas kurasi di AI Planner, komisi hemat 7%, dan sinkronisasi kalender multi-platform.
+                            Kapasitas layanan aktif: {{ $activePackages }} / {{ ($activePlan && !$activePlan->isUnlimitedServices()) ? $activePlan->max_services : 'Tanpa Batas' }} layanan.
                         </p>
                     </div>
                     <a href="{{ route('mitra.langganan') }}" class="w-full py-2 px-4 rounded-xl border border-primary/30 text-on-surface text-xs font-semibold hover:bg-surface-container-lowest transition-colors flex items-center justify-center gap-1.5">

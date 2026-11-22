@@ -69,6 +69,29 @@ class AuthTest extends TestCase
         $this->assertAuthenticatedAs($vendorUser);
     }
 
+    public function test_admin_user_redirects_to_admin_dashboard_on_login(): void
+    {
+        $email = 'admin.' . uniqid() . '@example.com';
+        $adminUser = User::factory()->create([
+            'email' => $email,
+            'password' => Hash::make('password123'),
+            'role' => 'admin',
+        ]);
+
+        Livewire::test(Login::class)
+            ->set('email', $email)
+            ->set('password', 'password123')
+            ->call('authenticate')
+            ->assertRedirect(route('admin.dashboard'));
+
+        $this->assertAuthenticatedAs($adminUser);
+    }
+
+    public function test_forgot_password_screen_can_be_rendered(): void
+    {
+        $this->get('/lupa-sandi')->assertStatus(200);
+    }
+
     public function test_users_cannot_authenticate_with_invalid_password(): void
     {
         $email = 'user.' . uniqid() . '@example.com';
@@ -131,6 +154,8 @@ class AuthTest extends TestCase
             ->set('vendorName', 'Maya Atelier Studio')
             ->set('categoryId', $category?->id)
             ->set('city', 'Bandung')
+            ->set('description', 'Studio fotografi dan dekorasi pernikahan intimate sejak 2018.')
+            ->set('documentNotes', 'NIB 9120001122334 / Instagram @maya.atelier')
             ->set('password', 'rahasia123')
             ->set('password_confirmation', 'rahasia123')
             ->set('terms', true)
@@ -145,6 +170,7 @@ class AuthTest extends TestCase
         $this->assertDatabaseHas('vendors', [
             'name' => 'Maya Atelier Studio',
             'city' => 'Bandung',
+            'status' => 'pending',
         ]);
 
         $this->assertAuthenticated();

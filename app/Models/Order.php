@@ -16,6 +16,9 @@ class Order extends Model
     protected $casts = [
         'event_date' => 'date',
         'custom_bundle' => 'array',
+        'expires_at' => 'datetime',
+        'final_payment_due_at' => 'date',
+        'cancelled_at' => 'datetime',
     ];
 
     public function user(): BelongsTo
@@ -41,6 +44,43 @@ class Order extends Model
     public function payments(): HasMany
     {
         return $this->hasMany(Payment::class);
+    }
+
+    public function isExpired(): bool
+    {
+        if ($this->status === 'expired') {
+            return true;
+        }
+        return $this->status === 'pending' && $this->expires_at && $this->expires_at->isPast();
+    }
+
+    public function canPayDp(): bool
+    {
+        return $this->status === 'pending' && !$this->isExpired();
+    }
+
+    public function canPayFinal(): bool
+    {
+        return in_array($this->status, ['dp_paid', 'confirmed']);
+    }
+
+    public function canCancel(): bool
+    {
+        return in_array($this->status, ['pending', 'dp_paid', 'confirmed']);
+    }
+
+    public function getStatusLabelAttribute(): string
+    {
+        return match ($this->status) {
+            'pending' => 'Menunggu Pembayaran DP',
+            'dp_paid', 'down_payment_paid' => 'DP Terbayar (Tanggal Terkunci)',
+            'confirmed' => 'Dikonfirmasi Vendor',
+            'fully_paid' => 'Lunas',
+            'completed' => 'Acara Selesai',
+            'cancelled' => 'Dibatalkan',
+            'expired' => 'Kedaluwarsa',
+            default => ucfirst($this->status),
+        };
     }
 
     public function getFormattedTotalAttribute(): string

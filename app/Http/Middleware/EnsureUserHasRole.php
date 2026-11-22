@@ -10,10 +10,7 @@ use Symfony\Component\HttpFoundation\Response;
 class EnsureUserHasRole
 {
     /**
-     * Handle an incoming request.
-     *
-     * @param  \Closure(\Illuminate\Http\Request): (\Symfony\Component\HttpFoundation\Response)  $next
-     * @param  string  ...$roles
+     * Enforce strict RBAC per FR-03: user role must be explicitly included in $roles.
      */
     public function handle(Request $request, Closure $next, string ...$roles): Response
     {
@@ -28,23 +25,21 @@ class EnsureUserHasRole
 
         $user = Auth::user();
 
-        // Admin has full access
-        if ($user->isAdmin()) {
-            return $next($request);
-        }
-
-        // Check if user has any of the required roles
-        if (!empty($roles) && !in_array($user->role, $roles)) {
+        if (!empty($roles) && !in_array($user->role, $roles, true)) {
             if ($request->expectsJson()) {
                 return response()->json(['message' => 'Akses ditolak: Peran Anda tidak diizinkan.'], 403);
             }
 
-            // Redirect back or home with alert
-            return redirect()->route('home')
-                ->with('error', "Akses Ditolak: Halaman ini khusus untuk mitra vendor. Anda sedang masuk sebagai {$user->role_label}.");
+            $fallbackRoute = match ($user->role) {
+                'vendor' => 'mitra.dashboard',
+                'admin' => 'admin.dashboard',
+                default => 'home',
+            };
+
+            return redirect()->route($fallbackRoute)
+                ->with('error', "Akses Ditolak: Anda tidak memiliki izin untuk halaman tersebut (Peran Anda: {$user->role_label}).");
         }
 
         return $next($request);
     }
 }
-

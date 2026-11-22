@@ -10,6 +10,7 @@ Route::prefix('v1')->group(function () {
     // 1. AI Recommendation & Optimizer Endpoints (FR-13 - FR-20, UC-07, UC-08)
     Route::post('/recommendations/extract', [RecommendationController::class, 'extractPreferences']);
     Route::post('/recommendations/generate', [RecommendationController::class, 'generate']);
+    Route::post('/recommendations/chat', [RecommendationController::class, 'chat']);
 
     // 2. Midtrans Payments & Webhooks (FR-25 - FR-28, UC-11)
     Route::post('/payments/snap-token', [PaymentController::class, 'createSnapToken']);

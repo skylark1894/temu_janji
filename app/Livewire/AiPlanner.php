@@ -2,22 +2,46 @@
 
 namespace App\Livewire;
 
-use App\Models\Vendor;
+use App\Models\Recommendation;
+use App\Models\RecommendationItem;
+use App\Models\RecommendationRequest;
+use App\Models\ServicePackage;
+use App\Services\LlmService;
+use App\Services\RagService;
 use App\Services\RecommendationOptimizerService;
+use Carbon\Carbon;
+use Illuminate\Support\Facades\Auth;
 use Livewire\Component;
 
 class AiPlanner extends Component
 {
     public $targetBudget = 80000000;
     public $guestCount = 300;
-    public $city = 'jkt';
-    public $eventDate = '2026-10-24';
-    public $conceptNotes = 'Tema rustic outdoor dengan sentuhan botanical hangat. Katering nusantara fusion untuk 300 porsi, live acoustic intimate, dan pencahayaan fairy lights romantis.';
-    
+    public $city = 'all';
+    public $eventDate;
+    public $conceptNotes = 'Tema rustic outdoor dengan sentuhan botanical hangat. Katering prasmanan nusantara modern untuk 300 porsi, live acoustic intimate, dan pencahayaan fairy lights romantis.';
+
     public $selectedTheme = 'Rustic';
     public $selectedVenueType = 'Outdoor Garden';
     public $selectedPackage = 'rekomendasi';
 
+    // AI & RAG State
+    public array $extractedPreferences = [];
+    public string $llmSource = 'local'; // local, gemini, fallback
+    public string $llmModel = '';
+    public ?string $fallbackNotice = null;
+    public ?string $validationError = null;
+    public array $ragSources = [];
+    public array $optimizationResult = [];
+    public ?int $savedRequestId = null;
+
+    // FR-21 Swap Alternative Modal State
+    public array $customOverrides = []; // [tierKey => [categoryId => servicePackageId]]
+    public bool $swapModalOpen = false;
+    public string $swapTierKey = 'rekomendasi';
+    public ?int $swapCategoryId = null;
+
+    // RAG Consultant Chat State
     public $aiQuestion = '';
     public $aiAnswers = [];
 
@@ -27,201 +51,528 @@ class AiPlanner extends Component
         'city' => ['as' => 'city'],
     ];
 
-    public function mount()
+    public function mount(RagService $rag, RecommendationOptimizerService $optimizer): void
     {
+        $this->eventDate = now()->addMonths(2)->toDateString();
+
         if (request()->has('budget') && is_numeric(request('budget'))) {
-            $this->targetBudget = (int) request('budget');
+            $this->targetBudget = max(10000000, (int) request('budget'));
         }
         if (request()->has('guests') && is_numeric(request('guests'))) {
-            $this->guestCount = (int) request('guests');
+            $this->guestCount = max(20, (int) request('guests'));
         }
+        if (request()->filled('city')) {
+            $this->city = $this->mapCityInput((string) request('city'));
+        }
+        if (request()->filled('event_date')) {
+            $this->eventDate = (string) request('event_date');
+        }
+
+        $this->refreshLocalPlan($rag, $optimizer);
     }
 
-    public function setBudget($amount)
+    protected function mapCityInput(string $input): string
     {
-        $this->targetBudget = (int) $amount;
+        $lower = strtolower(trim($input));
+        if (in_array($lower, ['all', 'semua', 'semua kota'], true)) {
+            return 'all';
+        }
+        if ($lower === 'jkt' || str_contains($lower, 'jakarta')) {
+            return 'jkt';
+        }
+        if ($lower === 'bdg' || str_contains($lower, 'bandung')) {
+            return 'bdg';
+        }
+        if (str_contains($lower, 'bali')) {
+            return 'bali';
+        }
+        if ($lower === 'jog' || str_contains($lower, 'yogyakarta') || str_contains($lower, 'jogja')) {
+            return 'jog';
+        }
+        return 'all';
     }
 
-    public function toggleTheme($theme)
+    public function updatedTargetBudget(): void
+    {
+        $this->targetBudget = max(10000000, (int) $this->targetBudget);
+        $this->customOverrides = [];
+        $this->refreshLocalPlan();
+    }
+
+    public function updatedGuestCount(): void
+    {
+        $this->guestCount = max(20, (int) $this->guestCount);
+        $this->customOverrides = [];
+        $this->refreshLocalPlan();
+    }
+
+    public function updatedCity(): void
+    {
+        $this->customOverrides = [];
+        $this->refreshLocalPlan();
+    }
+
+    public function updatedEventDate(): void
+    {
+        $this->customOverrides = [];
+        $this->refreshLocalPlan();
+    }
+
+    public function setBudget($amount): void
+    {
+        $this->targetBudget = max(10000000, (int) $amount);
+        $this->customOverrides = [];
+        $this->refreshLocalPlan();
+    }
+
+    public function toggleTheme($theme): void
     {
         $this->selectedTheme = $theme;
+        $this->refreshLocalPlan();
     }
 
-    public function toggleVenueType($type)
+    public function toggleVenueType($type): void
     {
         $this->selectedVenueType = $type;
+        $this->refreshLocalPlan();
     }
 
-    public function selectPackageAndCheckout($packageType, $totalPrice)
+    public function applyMinimumBudget(int $minBudget): void
     {
-        return redirect()->route('checkout', [
-            'package_type' => $packageType,
-            'budget' => $totalPrice,
-            'guests' => $this->guestCount,
-            'city' => $this->city,
-            'theme' => $this->selectedTheme,
-        ]);
+        $this->targetBudget = max(10000000, $minBudget);
+        $this->customOverrides = [];
+        $this->refreshLocalPlan();
     }
 
-    public function askAiPlanner()
-    {
-        if (empty(trim($this->aiQuestion))) return;
+    public function refreshLocalPlan(
+        ?RagService $rag = null,
+        ?RecommendationOptimizerService $optimizer = null,
+        array $preferences = [],
+        array $ragScores = []
+    ): void {
+        $rag = $rag ?: app(RagService::class);
+        $optimizer = $optimizer ?: app(RecommendationOptimizerService::class);
 
-        $q = strtolower(trim($this->aiQuestion));
-        $reply = '';
+        $semanticQuery = trim("{$this->selectedTheme} {$this->selectedVenueType} {$this->conceptNotes}");
+        $cityName = $this->city === 'all' ? null : $this->getCityName();
 
-        if (str_contains($q, 'katering') || str_contains($q, 'makan') || str_contains($q, 'menu')) {
-            $reply = "Untuk {$this->guestCount} tamu dengan budget Rp " . number_format($this->targetBudget, 0, ',', '.') . ", kami merekomendasikan porsi prasmanan 100% ditambah 3-4 macam gubukan (stall) @ 50-60% dari jumlah undangan. Mitra kami Harmoni Gourmet Banquet menyediakan paket buffet lengkap + free tasting 6 orang keluarga!";
-        } elseif (str_contains($q, 'venue') || str_contains($q, 'gedung') || str_contains($q, 'tempat')) {
-            $reply = "Kebutuhan venue untuk konsep {$this->selectedTheme} paling ideal berada di rasio 30-35% total budget (sekitar Rp " . number_format($this->targetBudget * 0.33, 0, ',', '.') . "). The Glass House Pavilion atau Kemang Garden Terrace menawarkan sirkulasi udara optimal dan fasilitas ruang rias VIP.";
-        } elseif (str_contains($q, 'hemat') || str_contains($q, 'tips') || str_contains($q, 'kurang')) {
-            $reply = "Tips penghematan cerdas dari AI Planner: 1) Gabungkan vendor dekorasi dengan florist lokal, 2) Manfaatkan digital invitation interaktif untuk menghemat cetak fisik, 3) Pilih paket bundling Harmoni Gourmet yang sudah mengcover meja VIP dan gratis food tasting!";
-        } else {
-            $reply = "Analisis AI: Rencana pernikahan {$this->selectedTheme} di {$this->getCityName()} untuk {$this->guestCount} tamu dengan estimasi Rp " . number_format($this->targetBudget, 0, ',', '.') . " memiliki indeks kelayakan 96%. Seluruh slot vendor rekanan terverifikasi Temu Janji berstatus 'Tersedia' untuk tanggal tersebut.";
+        $filters = [
+            'city' => $optimizer->normalizeCity($this->city),
+            'budget' => (int) $this->targetBudget,
+            'guest_count' => (int) $this->guestCount,
+        ];
+
+        if (empty($this->ragSources) || empty($ragScores)) {
+            $this->ragSources = $rag->retrieve($semanticQuery, $filters, 5);
         }
 
+        if (empty($ragScores)) {
+            $ragScores = $rag->getPackageRelevanceMap($semanticQuery, $filters);
+        }
+
+        $opt = $optimizer->optimize(
+            (int) $this->targetBudget,
+            max(20, (int) $this->guestCount),
+            $cityName,
+            $this->eventDate,
+            $this->selectedTheme,
+            $preferences,
+            $ragScores
+        );
+
+        $this->optimizationResult = $opt;
+    }
+
+    /**
+     * Full RAG + Gemini AI Pipeline (FR-13..FR-20, FR-23, BR-01..BR-05, BR-12).
+     */
+    public function generateRecommendations(
+        LlmService $llm,
+        RagService $rag,
+        RecommendationOptimizerService $optimizer
+    ): void {
+        $this->validationError = null;
+        $this->fallbackNotice = null;
+        $this->customOverrides = [];
+
+        $budget = (int) $this->targetBudget;
+        $guests = (int) $this->guestCount;
+
+        if ($budget < 10000000) {
+            $this->validationError = 'Target anggaran minimal Rp 10.000.000 agar dapat disusun menjadi kombinasi vendor (FR-13).';
+            return;
+        }
+        if ($guests < 20) {
+            $this->validationError = 'Jumlah tamu minimal 20 orang (FR-13).';
+            return;
+        }
+
+        try {
+            $parsedDate = Carbon::parse($this->eventDate);
+            if ($parsedDate->isPast() || $parsedDate->isToday()) {
+                $this->validationError = 'Tanggal acara harus di masa depan (minimal besok) sesuai FR-13.';
+                return;
+            }
+        } catch (\Throwable $e) {
+            $this->validationError = 'Format tanggal acara tidak valid.';
+            return;
+        }
+
+        $semanticQuery = trim("{$this->selectedTheme} {$this->selectedVenueType} {$this->conceptNotes}");
+        $normalizedCity = $optimizer->normalizeCity($this->city);
+        $filters = [
+            'city' => $normalizedCity,
+            'budget' => $budget,
+            'guest_count' => $guests,
+        ];
+
+        // 1. Retrieve RAG knowledge chunks & relevance scores
+        $this->ragSources = $rag->retrieve($semanticQuery, $filters, 6);
+        $ragScores = $rag->getPackageRelevanceMap($semanticQuery, $filters);
+
+        // 2. Gemini preference extraction (FR-14) with graceful fallback (FR-15)
+        $prefs = $llm->extractPreferences(
+            (string) $this->conceptNotes,
+            ['theme' => $this->selectedTheme, 'venue_type' => $this->selectedVenueType],
+            $this->ragSources
+        );
+
+        $this->extractedPreferences = $prefs;
+        if (!empty($prefs['theme'])) {
+            $this->selectedTheme = $prefs['theme'];
+        }
+        if (!empty($prefs['venue_type'])) {
+            $this->selectedVenueType = $prefs['venue_type'];
+        }
+
+        // 3. Constraint Optimizer (BR-01..BR-05, BR-12 - AI never dictates prices)
+        $opt = $optimizer->optimize(
+            $budget,
+            $guests,
+            $this->city === 'all' ? null : $this->getCityName(),
+            $this->eventDate,
+            $this->selectedTheme,
+            $prefs,
+            $ragScores
+        );
+
+        if ($opt['success']) {
+            // 4. Batched Gemini explanations grounded on exact optimizer numbers (FR-19)
+            $expBatch = $llm->generatePackageExplanationsBatch(
+                $opt['packages'],
+                $budget,
+                $prefs,
+                $this->ragSources
+            );
+
+            foreach ($opt['packages'] as $tierKey => &$tier) {
+                $tier['ai_explanation'] = $expBatch['explanations'][$tierKey] ?? $tier['desc'];
+            }
+            unset($tier);
+
+            $usedGemini = ($prefs['source'] ?? 'fallback') === 'gemini' || $expBatch['source'] === 'gemini';
+            $this->llmSource = $usedGemini ? 'gemini' : 'fallback';
+            $this->llmModel = $expBatch['model'] ?: ($prefs['model'] ?? '');
+
+            if (!$usedGemini) {
+                $this->fallbackNotice = 'Layanan AI Gemini sedang tidak tersedia atau melebihi batas kuota; rekomendasi tetap dihitung akurat menggunakan input form dan data katalog terverifikasi (FR-15).';
+            }
+
+            // 5. Persist recommendation history (FR-23)
+            $this->persistRecommendationHistory($opt, $prefs);
+        } else {
+            $this->llmSource = ($prefs['source'] ?? 'fallback') === 'gemini' ? 'gemini' : 'fallback';
+            $this->llmModel = $prefs['model'] ?? '';
+        }
+
+        $this->optimizationResult = $opt;
+    }
+
+    protected function persistRecommendationHistory(array $opt, array $prefs): void
+    {
+        $reqRecord = RecommendationRequest::create([
+            'user_id' => Auth::id(),
+            'budget' => (int) $this->targetBudget,
+            'guest_count' => (int) $this->guestCount,
+            'event_date' => $this->eventDate,
+            'city' => $this->getCityName(),
+            'raw_text' => (string) $this->conceptNotes,
+            'extracted_params' => $prefs,
+        ]);
+
+        foreach ($opt['packages'] as $tierKey => $tierData) {
+            $rec = Recommendation::create([
+                'recommendation_request_id' => $reqRecord->id,
+                'tier' => $tierKey,
+                'rank' => match ($tierKey) {
+                    'rekomendasi' => 1,
+                    'hemat' => 2,
+                    default => 3,
+                },
+                'total_price' => (int) $tierData['total_price'],
+                'remaining_budget' => (int) $tierData['remaining_budget'],
+                'score' => (float) ($tierData['score'] ?? 95.0),
+                'llm_explanation' => $tierData['ai_explanation'] ?? ($tierData['desc'] ?? ''),
+            ]);
+
+            foreach ($tierData['items'] ?? [] as $item) {
+                if (empty($item['vendor_id']) || empty($item['service_package_id'])) {
+                    continue;
+                }
+                RecommendationItem::create([
+                    'recommendation_id' => $rec->id,
+                    'vendor_id' => $item['vendor_id'],
+                    'service_package_id' => $item['service_package_id'],
+                    'category_id' => $item['category_id'] ?? null,
+                    'price' => (int) $item['price'],
+                ]);
+            }
+        }
+
+        $this->savedRequestId = $reqRecord->id;
+    }
+
+    /**
+     * FR-21: Open Swap modal to pick alternative active package in the same category.
+     */
+    public function openSwapModal(string $tierKey, int $categoryId): void
+    {
+        $this->swapTierKey = $tierKey;
+        $this->swapCategoryId = $categoryId;
+        $this->swapModalOpen = true;
+    }
+
+    public function closeSwapModal(): void
+    {
+        $this->swapModalOpen = false;
+    }
+
+    /**
+     * FR-21: Swap service in tier and recalculate totals + budget warning.
+     */
+    public function applySwap(int $servicePackageId): void
+    {
+        if (!$this->swapCategoryId || !$this->swapTierKey) {
+            return;
+        }
+
+        $alts = $this->optimizationResult['alternatives_by_category'][$this->swapCategoryId] ?? [];
+        $valid = collect($alts)->contains(fn ($item) => (int) $item['service_package_id'] === $servicePackageId);
+
+        if ($valid) {
+            $this->customOverrides[$this->swapTierKey][$this->swapCategoryId] = $servicePackageId;
+        }
+
+        $this->swapModalOpen = false;
+    }
+
+    public function resetSwaps(string $tierKey): void
+    {
+        unset($this->customOverrides[$tierKey]);
+    }
+
+    /**
+     * FR-23: Restore saved recommendation request belonging to authenticated user.
+     */
+    public function loadHistory(int $requestId, RagService $rag, RecommendationOptimizerService $optimizer): void
+    {
+        $req = RecommendationRequest::with('recommendations')
+            ->where('user_id', Auth::id())
+            ->findOrFail($requestId);
+
+        $this->targetBudget = (int) $req->budget;
+        $this->guestCount = (int) $req->guest_count;
+        $this->city = $this->mapCityInput((string) $req->city);
+        $this->eventDate = $req->event_date?->toDateString() ?: now()->addMonths(2)->toDateString();
+        $this->conceptNotes = (string) ($req->raw_text ?: $this->conceptNotes);
+
+        $prefs = is_array($req->extracted_params) ? $req->extracted_params : [];
+        $this->extractedPreferences = $prefs;
+        if (!empty($prefs['theme'])) {
+            $this->selectedTheme = $prefs['theme'];
+        }
+
+        $this->customOverrides = [];
+        $this->savedRequestId = $req->id;
+        $this->refreshLocalPlan($rag, $optimizer, $prefs);
+
+        if (!empty($this->optimizationResult['packages'])) {
+            foreach ($req->recommendations as $rec) {
+                if (isset($this->optimizationResult['packages'][$rec->tier]) && !empty($rec->llm_explanation)) {
+                    $this->optimizationResult['packages'][$rec->tier]['ai_explanation'] = $rec->llm_explanation;
+                }
+            }
+        }
+    }
+
+    /**
+     * Computed tiers with FR-21 custom swaps applied.
+     */
+    public function getComputedPackagesProperty(): array
+    {
+        $basePackages = $this->optimizationResult['packages'] ?? [];
+        $altsByCat = $this->optimizationResult['alternatives_by_category'] ?? [];
+        $budget = (int) $this->targetBudget;
+        $result = [];
+
+        foreach (['hemat', 'rekomendasi', 'premium'] as $tierKey) {
+            if (empty($basePackages[$tierKey])) {
+                continue;
+            }
+
+            $tier = $basePackages[$tierKey];
+            $overrides = $this->customOverrides[$tierKey] ?? [];
+            $items = $tier['items'] ?? [];
+            $hasCustomSwap = false;
+
+            foreach ($items as $idx => $item) {
+                $catId = $item['category_id'];
+                if (isset($overrides[$catId])) {
+                    $targetPkgId = (int) $overrides[$catId];
+                    $replacement = collect($altsByCat[$catId] ?? [])->firstWhere('service_package_id', $targetPkgId);
+                    if ($replacement) {
+                        $items[$idx] = $replacement;
+                        $hasCustomSwap = true;
+                    }
+                }
+            }
+
+            $totalPrice = (int) collect($items)->sum('price');
+            $remaining = $budget - $totalPrice;
+            $exceedsBudget = $totalPrice > $budget;
+            $usagePercent = $budget > 0 ? round(($totalPrice / $budget) * 100, 1) : 0;
+
+            $result[$tierKey] = array_merge($tier, [
+                'items' => $items,
+                'total_price' => $totalPrice,
+                'remaining_budget' => max(0, $remaining),
+                'over_budget_amount' => $exceedsBudget ? abs($remaining) : 0,
+                'exceeds_budget' => $exceedsBudget,
+                'usage_percent' => $usagePercent,
+                'has_custom_swap' => $hasCustomSwap,
+                'ai_explanation' => $tier['ai_explanation'] ?? ($tier['desc'] ?? ''),
+            ]);
+        }
+
+        return $result;
+    }
+
+    /**
+     * Interactive RAG-grounded Gemini Q&A consultant.
+     */
+    public function askAiPlanner(LlmService $llm, RagService $rag): void
+    {
+        $q = trim((string) $this->aiQuestion);
+        if ($q === '') {
+            return;
+        }
+
+        $queryWithContext = $q . ' ' . $this->selectedTheme . ' ' . $this->getCityName();
+        $chunks = $rag->retrieve($queryWithContext, [
+            'city' => app(RecommendationOptimizerService::class)->normalizeCity($this->city),
+            'budget' => (int) $this->targetBudget,
+            'guest_count' => (int) $this->guestCount,
+        ], 6);
+
+        $recPkg = $this->computedPackages['rekomendasi'] ?? null;
+        $activeSummary = $recPkg
+            ? 'Paket Rekomendasi Rp ' . number_format((int) $recPkg['total_price'], 0, ',', '.')
+                . ' (' . collect($recPkg['items'] ?? [])->map(fn ($i) => $i['vendor_name'])->implode(', ') . ')'
+            : 'Belum ada paket yang memenuhi budget saat ini';
+
+        $res = $llm->answerWeddingQuestion($q, [
+            'budget' => (int) $this->targetBudget,
+            'guest_count' => (int) $this->guestCount,
+            'city' => $this->city,
+            'city_name' => $this->getCityName(),
+            'event_date' => $this->eventDate,
+            'theme' => $this->selectedTheme,
+            'active_package_summary' => $activeSummary,
+        ], $chunks);
+
         $this->aiAnswers[] = [
-            'question' => $this->aiQuestion,
-            'answer' => $reply,
-            'time' => date('H:i')
+            'question' => $q,
+            'answer' => $res['answer'],
+            'sources' => $res['sources'] ?? [],
+            'source_engine' => $res['source'] ?? 'fallback',
+            'model' => $res['model'] ?? null,
+            'time' => date('H:i'),
         ];
 
         $this->aiQuestion = '';
     }
 
+    /**
+     * Hand exact selected tier bundle (including FR-21 swaps) to Checkout (FR-24).
+     */
+    public function selectPackageAndCheckout(string $tierKey)
+    {
+        $packages = $this->computedPackages;
+        $tier = $packages[$tierKey] ?? reset($packages);
+
+        if (!$tier || empty($tier['items'])) {
+            $this->validationError = 'Belum ada kombinasi paket yang siap dipesan untuk anggaran saat ini.';
+            return null;
+        }
+
+        session()->put('ai_planner_bundle', [
+            'tier_key' => $tierKey,
+            'package_name' => $tier['name'] ?? 'Paket Rekomendasi AI',
+            'total_price' => (int) $tier['total_price'],
+            'guest_count' => (int) $this->guestCount,
+            'city' => $this->city,
+            'city_name' => $this->getCityName(),
+            'event_date' => $this->eventDate,
+            'theme' => $this->selectedTheme,
+            'notes' => trim($this->conceptNotes),
+            'items' => array_values($tier['items']),
+        ]);
+
+        return redirect()->route('checkout', [
+            'package_type' => $tierKey,
+            'budget' => (int) $tier['total_price'],
+            'guests' => (int) $this->guestCount,
+            'city' => $this->city,
+            'event_date' => $this->eventDate,
+            'from_ai' => 1,
+        ]);
+    }
+
     public function getCityName(): string
     {
-        return match($this->city) {
+        return match ($this->city) {
             'bdg' => 'Bandung & Lembang',
             'bali' => 'Bali Sanctuary',
             'jog' => 'Yogyakarta Heritage',
-            default => 'Jakarta Selatan & Sekitar'
+            'jkt' => 'Jakarta Selatan & Sekitar',
+            default => 'Semua Kota (Prioritas Rekanan Terbaik)',
         };
     }
 
-    public function calculatePackages(): array
+    public function getSwapAlternativesProperty(): array
     {
-        $budget = (float) $this->targetBudget;
-
-        // Run RecommendationOptimizerService to comply with BR-01 (100% budget adherence)
-        $optimizer = app(RecommendationOptimizerService::class);
-        $optimized = $optimizer->optimize($this->targetBudget, $this->guestCount, null, null, $this->selectedTheme);
-
-        if ($optimized['success']) {
-            $result = [];
-            foreach (['hemat', 'rekomendasi', 'premium'] as $tierKey) {
-                $tier = $optimized['packages'][$tierKey];
-                $breakdown = [
-                    'venue' => 0,
-                    'catering' => 0,
-                    'decor' => 0,
-                    'photo' => 0,
-                    'attire' => 0,
-                    'music' => 0,
-                ];
-
-                foreach ($tier['items'] as $item) {
-                    $cName = strtolower($item['category_name']);
-                    if (str_contains($cName, 'venue')) $breakdown['venue'] = $item['price'];
-                    elseif (str_contains($cName, 'katering')) $breakdown['catering'] = $item['price'];
-                    elseif (str_contains($cName, 'dekorasi')) $breakdown['decor'] = $item['price'];
-                    elseif (str_contains($cName, 'foto')) $breakdown['photo'] = $item['price'];
-                    elseif (str_contains($cName, 'rias') || str_contains($cName, 'gaun')) $breakdown['attire'] = $item['price'];
-                    elseif (str_contains($cName, 'musik')) $breakdown['music'] = $item['price'];
-                }
-
-                $result[$tierKey] = [
-                    'name' => $tier['name'],
-                    'badge' => $tier['badge'],
-                    'desc' => $tier['desc'],
-                    'total' => $tier['total_price'],
-                    'sisa' => $tier['remaining_budget'],
-                    'usage_percent' => (int) round($tier['usage_percent']),
-                    'match_percent' => (int) round($tier['score']),
-                    'quote' => match($tierKey) {
-                        'hemat' => '“Kombinasi efisien dengan vendor rekanan favorit terverifikasi, menyisakan cadangan dana yang aman.”',
-                        'premium' => '“Sentuhan kemewahan maksimal berstandar bintang lima, tetap mematuhi batasan anggaran pernikahan Anda.”',
-                        default => '“Kurasi paling seimbang: venue nyaman, jamuan katering istimewa, dan dekorasi puitis.”',
-                    },
-                    'breakdown' => $breakdown,
-                ];
-            }
-            return $result;
+        if (!$this->swapCategoryId) {
+            return [];
         }
-
-        // Fallback calculations strictly <= budget (BR-01)
-        $hematTotal = round($budget * 0.85);
-        $rekTotal = round($budget * 0.95);
-        $premTotal = round($budget * 1.00); // Strictly <= 100% of budget!
-
-        return [
-            'hemat' => [
-                'name' => 'Paket Hemat',
-                'badge' => 'Nilai Maksimal',
-                'desc' => 'Fokus pada esensi momen sakral dengan sisa cadangan dana darurat yang lega untuk honeymoon.',
-                'total' => $hematTotal,
-                'sisa' => $budget - $hematTotal,
-                'usage_percent' => 85,
-                'match_percent' => 88,
-                'quote' => '“Kombinasi efisien dengan venue semi-outdoor terjangkau serta katering rekanan favorit.”',
-                'breakdown' => [
-                    'venue' => round($hematTotal * 0.32),
-                    'catering' => round($hematTotal * 0.37),
-                    'decor' => round($hematTotal * 0.12),
-                    'photo' => round($hematTotal * 0.09),
-                    'attire' => round($hematTotal * 0.06),
-                    'music' => round($hematTotal * 0.04),
-                ],
-            ],
-            'rekomendasi' => [
-                'name' => 'Paket Rekomendasi',
-                'badge' => 'Paling Direkomendasikan',
-                'desc' => 'Kombinasi ideal antara estetika visual dekorasi premium, venue nyaman, dan kelezatan hidangan tamu.',
-                'total' => $rekTotal,
-                'sisa' => $budget - $rekTotal,
-                'usage_percent' => 95,
-                'match_percent' => 96,
-                'quote' => '“Kurasi paling seimbang antara fasilitas venue, jamuan gourmet, dan dokumentasi sinematik.”',
-                'breakdown' => [
-                    'venue' => round($rekTotal * 0.33),
-                    'catering' => round($rekTotal * 0.37),
-                    'decor' => round($rekTotal * 0.13),
-                    'photo' => round($rekTotal * 0.095),
-                    'attire' => round($rekTotal * 0.075),
-                    'music' => $rekTotal - (round($rekTotal * 0.33) + round($rekTotal * 0.37) + round($rekTotal * 0.13) + round($rekTotal * 0.095) + round($rekTotal * 0.075)),
-                ],
-            ],
-            'premium' => [
-                'name' => 'Paket Premium',
-                'badge' => 'Eksklusif & Mewah',
-                'desc' => 'Pengalaman pesta pernikahan mewah dengan layanan premium teratas tetap dalam kendali anggaran.',
-                'total' => $premTotal,
-                'sisa' => $budget - $premTotal,
-                'usage_percent' => 100,
-                'match_percent' => 99,
-                'quote' => '“Sentuhan kemewahan maksimal untuk Anda yang mengutamakan prestise dan liputan sinematik 4K.”',
-                'breakdown' => [
-                    'venue' => round($premTotal * 0.34),
-                    'catering' => round($premTotal * 0.38),
-                    'decor' => round($premTotal * 0.13),
-                    'photo' => round($premTotal * 0.10),
-                    'attire' => round($premTotal * 0.05),
-                    'music' => $premTotal - (round($premTotal * 0.34) + round($premTotal * 0.38) + round($premTotal * 0.13) + round($premTotal * 0.10) + round($premTotal * 0.05)),
-                ],
-            ],
-        ];
+        return $this->optimizationResult['alternatives_by_category'][$this->swapCategoryId] ?? [];
     }
 
     public function render()
     {
-        $packages = $this->calculatePackages();
-        $sampleVendors = Vendor::all();
+        $histories = Auth::check()
+            ? RecommendationRequest::with('recommendations')
+                ->where('user_id', Auth::id())
+                ->latest()
+                ->take(5)
+                ->get()
+            : collect();
 
         return view('livewire.ai-planner', [
-            'packages' => $packages,
-            'sampleVendors' => $sampleVendors,
+            'packages' => $this->computedPackages,
+            'alternatives' => $this->swapAlternatives,
+            'histories' => $histories,
         ])->layout('components.layouts.app', [
-            'title' => 'AI Wedding Planner - Kurasi Paket Pernikahan Sesuai Anggaran'
+            'title' => 'AI Wedding Planner - Kurasi Paket Pernikahan RAG & Gemini'
         ]);
     }
 }

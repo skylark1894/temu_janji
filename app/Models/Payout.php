@@ -27,6 +27,11 @@ class Payout extends Model
         return $this->belongsTo(OrderItem::class);
     }
 
+    public function paidByAdmin(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'paid_by');
+    }
+
     public function getFormattedGrossAttribute(): string
     {
         return 'Rp ' . number_format($this->gross_amount, 0, ',', '.');
@@ -42,4 +47,3 @@ class Payout extends Model
         return 'Rp ' . number_format($this->commission_amount, 0, ',', '.');
     }
 }
-

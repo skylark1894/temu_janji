@@ -35,7 +35,7 @@
             </div>
         </section>
 
-        <!-- Feedback Alert -->
+        <!-- Feedback Alerts -->
         @if($successMessage)
             <div class="max-w-7xl mx-auto px-6 lg:px-12 w-full mb-6">
                 <div class="p-4 rounded-xl bg-emerald-600/10 border border-emerald-600/30 text-emerald-900 flex items-center justify-between text-sm">
@@ -44,6 +44,20 @@
                         <span class="font-medium">{{ $successMessage }}</span>
                     </div>
                     <button wire:click="$set('successMessage', null)" class="text-emerald-700 hover:text-emerald-900">
+                        <span class="material-symbols-outlined text-base">close</span>
+                    </button>
+                </div>
+            </div>
+        @endif
+
+        @if($errorMessage)
+            <div class="max-w-7xl mx-auto px-6 lg:px-12 w-full mb-6">
+                <div class="p-4 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 flex items-center justify-between text-sm">
+                    <div class="flex items-center gap-3">
+                        <span class="material-symbols-outlined text-amber-700">lock</span>
+                        <span class="font-medium">{{ $errorMessage }}</span>
+                    </div>
+                    <button wire:click="$set('errorMessage', null)" class="text-amber-700 hover:text-amber-900">
                         <span class="material-symbols-outlined text-base">close</span>
                     </button>
                 </div>
@@ -114,13 +128,12 @@
                             @else
                                 <div wire:click="toggleDate('{{ $cell['date'] }}')" 
                                      class="cursor-pointer min-h-[72px] sm:min-h-[88px] p-2 rounded-xl border transition-all flex flex-col justify-between relative group
-                                     {{ $cell['status'] === 'wedding' ? 'bg-primary text-white border-primary shadow-sm' : '' }}
+                                     {{ $cell['status'] === 'booked' ? 'bg-primary text-white border-primary shadow-sm' : '' }}
                                      {{ $cell['status'] === 'blocked' ? 'bg-neutral-200 text-neutral-600 border-neutral-300' : '' }}
-                                     {{ $cell['status'] === 'popular' ? 'bg-secondary-container/30 border-secondary-container hover:bg-secondary-container/50' : '' }}
                                      {{ $cell['status'] === 'available' ? 'bg-surface-container-lowest border-outline-variant/20 hover:border-primary/40 hover:bg-surface-container-low' : '' }}
                                 ">
                                     <div class="flex items-center justify-between">
-                                        <span class="font-serif font-bold text-sm {{ $cell['status'] === 'wedding' ? 'text-white' : 'text-on-surface' }}">
+                                        <span class="font-serif font-bold text-sm {{ $cell['status'] === 'booked' ? 'text-white' : 'text-on-surface' }}">
                                             {{ $cell['day'] }}
                                         </span>
                                         @if($cell['isToday'])
@@ -128,22 +141,18 @@
                                         @endif
                                     </div>
 
-                                    @if($cell['status'] === 'wedding')
+                                    @if($cell['status'] === 'booked')
                                         <div class="mt-1">
                                             <span class="block text-[10px] font-bold leading-tight truncate text-primary-fixed">
-                                                {{ $cell['label'] ?? 'Pernikahan' }}
+                                                {{ $cell['label'] ?? 'Terpesan' }}
                                             </span>
-                                            <span class="text-[9px] opacity-80 uppercase tracking-tighter">Hari-H Terkunci</span>
+                                            <span class="text-[9px] opacity-80 uppercase tracking-tighter">Terkunci Order</span>
                                         </div>
                                     @elseif($cell['status'] === 'blocked')
                                         <div class="mt-1">
                                             <span class="block text-[10px] font-medium leading-tight truncate text-neutral-700">
-                                                Blokir Studio
+                                                Diblokir
                                             </span>
-                                        </div>
-                                    @elseif($cell['status'] === 'popular')
-                                        <div class="mt-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                                            <span class="text-[9px] text-primary font-bold">Slot Favorit</span>
                                         </div>
                                     @endif
                                 </div>

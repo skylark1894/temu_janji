@@ -2,6 +2,7 @@
 
 namespace App\Livewire;
 
+use App\Models\Category;
 use App\Models\Vendor;
 use Livewire\Component;
 
@@ -53,11 +54,12 @@ class VendorCatalog extends Component
 
     public function render()
     {
-        $query = Vendor::with(['packages', 'reviews']);
+        // FR-06 & BR-03: Show ONLY active vendors in public catalog
+        $query = Vendor::active()->with(['activePackages', 'reviews', 'activeSubscription.plan', 'categoryRef']);
 
         if (!empty($this->search)) {
             $s = '%' . $this->search . '%';
-            $query->where(function($q) use ($s) {
+            $query->where(function ($q) use ($s) {
                 $q->where('name', 'like', $s)
                   ->orWhere('description', 'like', $s)
                   ->orWhere('city', 'like', $s)
@@ -66,7 +68,12 @@ class VendorCatalog extends Component
         }
 
         if (!empty($this->selectedCategory)) {
-            $query->where('category', $this->selectedCategory);
+            $cat = $this->selectedCategory;
+            $query->where(function ($q) use ($cat) {
+                $q->where('category', 'like', '%' . $cat . '%')
+                  ->orWhere('category_id', $cat)
+                  ->orWhereHas('categoryRef', fn ($cq) => $cq->where('slug', $cat)->orWhere('name', 'like', '%' . $cat . '%'));
+            });
         }
 
         if (!empty($this->selectedCity)) {
@@ -81,25 +88,25 @@ class VendorCatalog extends Component
             $query->where('rating', '>=', $this->minRating);
         }
 
-        match($this->sortBy) {
+        // BM Sec 3 & 10: Order catalog by package priority then rating on default sort
+        $prioritySql = "COALESCE((SELECT sp.catalog_priority FROM vendor_subscriptions vs JOIN subscription_plans sp ON vs.subscription_plan_id = sp.id WHERE vs.vendor_id = vendors.id AND vs.status IN ('active','trialing','grace_period') ORDER BY vs.id DESC LIMIT 1), 1)";
+
+        match ($this->sortBy) {
             'rating' => $query->orderBy('rating', 'desc')->orderBy('reviews_count', 'desc'),
             'harga-rendah' => $query->orderBy('starting_price', 'asc'),
             'harga-tinggi' => $query->orderBy('starting_price', 'desc'),
-            default => $query->orderBy('is_featured', 'desc')->orderBy('rating', 'desc'),
+            default => $query->orderByRaw("{$prioritySql} DESC")->orderBy('rating', 'desc')->orderBy('reviews_count', 'desc'),
         };
 
         $vendors = $query->get();
 
-        $categories = [
-            'Venue' => 'Venue & Lokasi',
-            'Katering' => 'Katering & Jamuan',
-            'Dekorasi' => 'Dekorasi & Florist',
-            'Fotografi' => 'Foto & Sinematografi',
-            'Gaun & Rias' => 'Gaun & Rias Pengantin',
-            'Musik & MC' => 'Musik & Pemandu Acara',
-        ];
+        // Dynamic categories managed by Admin (FR-09)
+        $categories = Category::orderByDesc('is_required')->orderBy('name')->get();
 
-        $cities = ['Jakarta Selatan', 'Bandung', 'Bali', 'Yogyakarta', 'Surabaya'];
+        $cities = Vendor::active()->distinct()->pluck('city')->filter()->values()->all();
+        if (empty($cities)) {
+            $cities = ['Jakarta Selatan', 'Bandung', 'Bali', 'Yogyakarta', 'Surabaya'];
+        }
 
         return view('livewire.vendor-catalog', [
             'vendors' => $vendors,
