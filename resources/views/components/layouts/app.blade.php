@@ -172,11 +172,6 @@
                             <span class="material-symbols-outlined text-[16px] text-primary">storefront</span>
                             <span>Portal Mitra</span>
                         </a>
-                    @else
-                        <a href="{{ route('customer.orders') }}" class="hidden lg:inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-secondary-container/80 text-on-secondary-container font-label-md text-xs font-semibold hover:bg-secondary-container transition-colors duration-200" title="Pantau Status & Pembayaran Pesanan">
-                            <span class="material-symbols-outlined text-[16px] text-primary">receipt_long</span>
-                            <span>Pesanan Saya</span>
-                        </a>
                     @endif
                 @endguest
 
