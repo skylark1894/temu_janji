@@ -17,6 +17,8 @@ class VendorDetail extends Component
     public $guestCount = 300;
     public $notes = '';
     public $activeImageIndex = 0;
+    public $detailPackageId = null;
+    public $detailPackageImageIndex = 0;
 
     // Dynamic calendar navigation
     public $calendarYear;
@@ -49,6 +51,30 @@ class VendorDetail extends Component
     {
         $this->selectedPackageId = $packageId;
         $this->bookingError = null;
+    }
+
+    public function openPackageDetail(int $packageId): void
+    {
+        $pkg = $this->vendor->activePackages->firstWhere('id', $packageId);
+        if ($pkg) {
+            $this->selectedPackageId = $pkg->id;
+            $this->detailPackageId = $pkg->id;
+            $this->detailPackageImageIndex = 0;
+            $this->bookingError = null;
+        }
+    }
+
+    public function closePackageDetail(): void
+    {
+        $this->detailPackageId = null;
+        $this->detailPackageImageIndex = 0;
+    }
+
+    public function getDetailPackageProperty()
+    {
+        return $this->detailPackageId
+            ? $this->vendor->activePackages->firstWhere('id', $this->detailPackageId)
+            : null;
     }
 
     public function prevMonth()
@@ -165,6 +191,7 @@ class VendorDetail extends Component
 
         return view('livewire.vendor-detail', [
             'selectedPackage' => $this->selectedPackage,
+            'detailPackage' => $this->detailPackage,
             'activePackages' => $this->vendor->activePackages,
             'calendarDays' => $calendarDays,
             'monthLabel' => $monthLabel,

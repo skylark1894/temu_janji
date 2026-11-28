@@ -210,8 +210,8 @@
 
                 <a href="{{ route('mitra.profil') }}" 
                    class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl font-body-md transition-colors {{ request()->routeIs('mitra.profil') ? 'bg-secondary-container text-on-secondary-container font-semibold shadow-sm' : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container' }}">
-                    <span class="material-symbols-outlined text-lg {{ request()->routeIs('mitra.profil') ? 'text-primary fill-1' : '' }}">storefront</span>
-                    <span>Profil Usaha</span>
+                    <span class="material-symbols-outlined text-lg {{ request()->routeIs('mitra.profil') ? 'text-primary fill-1' : '' }}">photo_library</span>
+                    <span>Konten &amp; Galeri Etalase</span>
                 </a>
 
                 <a href="{{ route('profile.settings') }}" 

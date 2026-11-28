@@ -36,17 +36,23 @@
                 <span>Akses Cepat Mode Uji Coba:</span>
             </span>
             <div class="grid grid-cols-3 gap-2">
-                <button wire:click="quickLogin('vendor')" type="button" 
+                <button wire:click="quickLogin('vendor')"
+                        onclick="const e=document.getElementById('email'),p=document.getElementById('password');if(e&&p){e.value='vendor.harmoni@temujanji.com';p.value='password';e.dispatchEvent(new Event('input'));p.dispatchEvent(new Event('input'));}"
+                        type="button" 
                         class="p-2 rounded-xl bg-surface-container-lowest border border-outline-variant/30 hover:border-primary text-xs font-semibold text-on-surface hover:text-primary transition-colors flex flex-col items-center gap-1 shadow-2xs">
                     <span class="material-symbols-outlined text-base text-primary">storefront</span>
                     <span>Mitra Vendor</span>
                 </button>
-                <button wire:click="quickLogin('customer')" type="button" 
+                <button wire:click="quickLogin('customer')"
+                        onclick="const e=document.getElementById('email'),p=document.getElementById('password');if(e&&p){e.value='customer@temujanji.com';p.value='password';e.dispatchEvent(new Event('input'));p.dispatchEvent(new Event('input'));}"
+                        type="button" 
                         class="p-2 rounded-xl bg-surface-container-lowest border border-outline-variant/30 hover:border-primary text-xs font-semibold text-on-surface hover:text-primary transition-colors flex flex-col items-center gap-1 shadow-2xs">
                     <span class="material-symbols-outlined text-base text-primary">favorite</span>
                     <span>Pengantin</span>
                 </button>
-                <button wire:click="quickLogin('admin')" type="button" 
+                <button wire:click="quickLogin('admin')"
+                        onclick="const e=document.getElementById('email'),p=document.getElementById('password');if(e&&p){e.value='admin@temujanji.com';p.value='password';e.dispatchEvent(new Event('input'));p.dispatchEvent(new Event('input'));}"
+                        type="button" 
                         class="p-2 rounded-xl bg-surface-container-lowest border border-outline-variant/30 hover:border-primary text-xs font-semibold text-on-surface hover:text-primary transition-colors flex flex-col items-center gap-1 shadow-2xs">
                     <span class="material-symbols-outlined text-base text-primary">shield_person</span>
                     <span>Admin</span>

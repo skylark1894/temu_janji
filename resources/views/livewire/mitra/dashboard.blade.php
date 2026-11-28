@@ -183,9 +183,28 @@
                     </div>
                 </div>
 
-                <!-- 4 Quick Module Cards -->
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <!-- Card A: Kelola Layanan -->
+                <!-- Quick Module Cards -->
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <!-- Card A: Konten, Banner & Galeri -->
+                    <a href="{{ route('mitra.profil') }}" class="p-6 rounded-2xl bg-surface-container-lowest border border-outline-variant/30 hover:border-primary/40 hover:shadow-md transition-all group flex flex-col justify-between">
+                        <div class="space-y-3">
+                            <div class="w-10 h-10 rounded-xl bg-secondary-container flex items-center justify-center text-primary">
+                                <span class="material-symbols-outlined text-xl">photo_library</span>
+                            </div>
+                            <h3 class="font-headline-sm text-lg font-serif font-bold text-on-surface group-hover:text-primary transition-colors">
+                                Banner &amp; Galeri Etalase
+                            </h3>
+                            <p class="text-xs text-on-surface-variant leading-relaxed">
+                                Upload foto banner utama, galeri portofolio karya, tema presentasi, fasilitas standar, dan profil brand.
+                            </p>
+                        </div>
+                        <div class="pt-4 flex items-center text-xs font-semibold text-primary gap-1">
+                            <span>Kelola Konten Toko</span>
+                            <span class="material-symbols-outlined text-sm group-hover:translate-x-1 transition-transform">arrow_forward</span>
+                        </div>
+                    </a>
+
+                    <!-- Card B: Kelola Layanan -->
                     <a href="{{ route('mitra.layanan') }}" class="p-6 rounded-2xl bg-surface-container-lowest border border-outline-variant/30 hover:border-primary/40 hover:shadow-md transition-all group flex flex-col justify-between">
                         <div class="space-y-3">
                             <div class="w-10 h-10 rounded-xl bg-secondary-container flex items-center justify-center text-primary">
@@ -195,16 +214,16 @@
                                 Kelola Layanan &amp; Harga
                             </h3>
                             <p class="text-xs text-on-surface-variant leading-relaxed">
-                                Atur katalog paket wedding, sesuaikan nominal DP, add-on photography drone & album, serta waktu pelunasan.
+                                Atur paket multi-tier (Bronze/Silver/Gold), upload foto layanan, rincian item paket, DP &amp; pelunasan.
                             </p>
                         </div>
                         <div class="pt-4 flex items-center text-xs font-semibold text-primary gap-1">
-                            <span>Buka Pengaturan Tarif</span>
+                            <span>Buka Katalog Layanan</span>
                             <span class="material-symbols-outlined text-sm group-hover:translate-x-1 transition-transform">arrow_forward</span>
                         </div>
                     </a>
 
-                    <!-- Card B: Ketersediaan Jadwal -->
+                    <!-- Card C: Ketersediaan Jadwal -->
                     <a href="{{ route('mitra.jadwal') }}" class="p-6 rounded-2xl bg-surface-container-lowest border border-outline-variant/30 hover:border-primary/40 hover:shadow-md transition-all group flex flex-col justify-between">
                         <div class="space-y-3">
                             <div class="w-10 h-10 rounded-xl bg-secondary-container flex items-center justify-center text-primary">
@@ -214,7 +233,7 @@
                                 Ketersediaan Jadwal
                             </h3>
                             <p class="text-xs text-on-surface-variant leading-relaxed">
-                                Kalender pintar anti double-booking, buffer time otomatis, dan batas kuota bulanan atelier studio.
+                                Kalender pintar anti double-booking, blokir tanggal libur, dan pantau jadwal terkunci.
                             </p>
                         </div>
                         <div class="pt-4 flex items-center text-xs font-semibold text-primary gap-1">

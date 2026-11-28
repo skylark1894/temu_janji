@@ -16,7 +16,7 @@
             <!-- Main Hero Photo -->
             <div class="lg:col-span-8 overflow-hidden rounded-2xl border border-secondary-container relative group">
                 @php
-                    $gallery = $vendor->gallery ?? [$vendor->image_url];
+                    $gallery = !empty($vendor->gallery) ? array_values($vendor->gallery) : [$vendor->image_url];
                     $currentImage = $gallery[$activeImageIndex] ?? $vendor->image_url;
                 @endphp
                 <img alt="{{ $vendor->name }}" 
@@ -25,24 +25,22 @@
                 
                 <div class="absolute bottom-4 left-4 bg-surface-container-lowest/90 backdrop-blur-md px-3.5 py-1.5 rounded-full border border-secondary-container shadow-sm flex items-center gap-2">
                     <span class="material-symbols-outlined text-xs text-primary fill-1">star</span>
-                    <span class="text-xs font-semibold text-primary tracking-wide uppercase">Koleksi Signature Wedding 2026</span>
+                    <span class="text-xs font-semibold text-primary tracking-wide uppercase">{{ $vendor->badge ?? 'Koleksi Signature Wedding 2026' }}</span>
                 </div>
             </div>
 
             <!-- Thumbnails Grid -->
-            <div class="lg:col-span-4 grid grid-cols-2 lg:grid-cols-1 gap-3">
+            <div class="lg:col-span-4 grid grid-cols-2 lg:grid-cols-1 gap-3 lg:max-h-[480px] lg:overflow-y-auto lg:pr-1">
                 @foreach($gallery as $idx => $img)
-                    @if($loop->iteration <= 4)
-                        <div wire:click="$set('activeImageIndex', {{ $idx }})" 
-                             class="overflow-hidden rounded-2xl border {{ $activeImageIndex === $idx ? 'border-primary ring-2 ring-primary' : 'border-secondary-container' }} relative group h-[162px] md:h-[114px] cursor-pointer">
-                            <img alt="{{ $vendor->name }}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ease-out" src="{{ $img }}"/>
-                            <div class="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent flex items-end p-2.5">
-                                <span class="text-xs text-white font-medium">
-                                    {{ $vendor->themes[$idx]['name'] ?? 'Galeri ' . ($idx + 1) }}
-                                </span>
-                            </div>
+                    <div wire:click="$set('activeImageIndex', {{ $idx }})" 
+                         class="overflow-hidden rounded-2xl border {{ $activeImageIndex === $idx ? 'border-primary ring-2 ring-primary' : 'border-secondary-container' }} relative group h-[162px] md:h-[114px] shrink-0 cursor-pointer">
+                        <img alt="{{ $vendor->name }}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ease-out" src="{{ $img }}"/>
+                        <div class="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent flex items-end p-2.5">
+                            <span class="text-xs text-white font-medium">
+                                {{ $vendor->themes[$idx]['name'] ?? 'Galeri ' . ($idx + 1) }}
+                            </span>
                         </div>
-                    @endif
+                    </div>
                 @endforeach
             </div>
         </div>
@@ -124,11 +122,11 @@
                     </div>
                     <div class="bg-surface-container-lowest border border-secondary-container rounded-xl p-4 flex flex-col items-start gap-2 shadow-sm">
                         <div class="w-9 h-9 rounded-full bg-surface-container flex items-center justify-center text-primary">
-                            <span class="material-symbols-outlined text-lg">restaurant_menu</span>
+                            <span class="material-symbols-outlined text-lg">payments</span>
                         </div>
                         <div>
-                            <p class="text-xs uppercase tracking-wider text-secondary font-semibold">Konsep Menu</p>
-                            <p class="text-sm font-semibold text-primary mt-0.5">Buffet & Food Stalls (Pondokan)</p>
+                            <p class="text-xs uppercase tracking-wider text-secondary font-semibold">Rentang Harga</p>
+                            <p class="text-sm font-semibold text-primary mt-0.5">{{ $vendor->price_range ?? ('Mulai ' . $vendor->formatted_price) }}</p>
                         </div>
                     </div>
                     <div class="bg-surface-container-lowest border border-secondary-container rounded-xl p-4 flex flex-col items-start gap-2 shadow-sm">
@@ -136,8 +134,8 @@
                             <span class="material-symbols-outlined text-lg">verified_user</span>
                         </div>
                         <div>
-                            <p class="text-xs uppercase tracking-wider text-secondary font-semibold">Layanan Khusus</p>
-                            <p class="text-sm font-semibold text-primary mt-0.5">Free Food Tasting 6 Pax</p>
+                            <p class="text-xs uppercase tracking-wider text-secondary font-semibold">Konsep Unggulan</p>
+                            <p class="text-sm font-semibold text-primary mt-0.5">{{ $vendor->themes[0]['name'] ?? ($vendor->badge ?? 'Proteksi Kontrak & Escrow') }}</p>
                         </div>
                     </div>
                 </div>
@@ -186,33 +184,55 @@
                     <p class="text-xs text-secondary mb-4">Klik paket untuk memilih dan memperbarui rincian kalkulasi di samping.</p>
                     
                     @forelse($activePackages as $pkg)
+                        @php
+                            $pkgPhotos = !empty($pkg->images) ? array_values($pkg->images) : [$vendor->image_url];
+                        @endphp
                         <div wire:click="selectPackage({{ $pkg->id }})" 
                              class="p-6 rounded-2xl border-2 transition-all cursor-pointer {{ $selectedPackageId === $pkg->id ? 'border-primary bg-surface-container-low/80 shadow-md ring-2 ring-primary' : 'border-secondary-container bg-surface-container-lowest hover:border-primary/50' }}">
                             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-3">
-                                <div>
-                                    <div class="flex items-center gap-2">
-                                        <h3 class="font-headline-sm text-lg font-bold text-primary font-serif">{{ $pkg->name }}</h3>
-                                        @if($pkg->is_popular)
-                                            <span class="px-2.5 py-0.5 rounded-full bg-primary text-on-primary text-[10px] font-semibold uppercase">Paling Populer</span>
+                                <div class="flex items-start gap-3.5">
+                                    <div wire:click.stop="openPackageDetail({{ $pkg->id }})" class="relative w-20 h-20 rounded-xl overflow-hidden border border-secondary-container shrink-0 group/thumb">
+                                        <img src="{{ $pkgPhotos[0] }}" alt="{{ $pkg->name }}" class="w-full h-full object-cover group-hover/thumb:scale-105 transition-transform">
+                                        @if(count($pkgPhotos) > 1)
+                                            <span class="absolute bottom-1 right-1 px-1.5 py-0.5 rounded bg-black/75 text-white text-[9px] font-bold">
+                                                +{{ count($pkgPhotos) }} Foto
+                                            </span>
                                         @endif
                                     </div>
-                                    <p class="text-xs text-on-surface-variant mt-1">{{ $pkg->description }}</p>
+                                    <div>
+                                        <div class="flex flex-wrap items-center gap-2">
+                                            <h3 wire:click.stop="openPackageDetail({{ $pkg->id }})" class="font-headline-sm text-lg font-bold text-primary font-serif hover:underline">{{ $pkg->name }}</h3>
+                                            <span class="px-2 py-0.5 rounded-full bg-surface-container border border-secondary-container text-[10px] font-semibold uppercase">{{ $pkg->tier ?? 'standard' }}</span>
+                                            @if($pkg->is_popular)
+                                                <span class="px-2.5 py-0.5 rounded-full bg-primary text-on-primary text-[10px] font-semibold uppercase">Paling Populer</span>
+                                            @endif
+                                        </div>
+                                        <p class="text-xs text-on-surface-variant mt-1 line-clamp-2">{{ $pkg->description }}</p>
+                                    </div>
                                 </div>
-                                <div class="text-left sm:text-right">
+                                <div class="text-left sm:text-right shrink-0">
                                     <span class="font-headline-sm text-2xl font-bold text-primary font-serif">{{ $pkg->formatted_price }}</span>
-                                    <span class="text-xs text-secondary block font-medium">Kapasitas Dasar: {{ $pkg->pax }} Tamu</span>
+                                    <span class="text-xs text-secondary block font-medium">Kapasitas Dasar: {{ $pkg->pax }} {{ ucfirst($pkg->unit ?? 'Tamu') }}</span>
                                 </div>
                             </div>
-                            <div class="pt-3 border-t border-secondary-container/60">
-                                <span class="text-[11px] uppercase tracking-wider font-semibold text-secondary block mb-2">Item Termasuk:</span>
-                                <ul class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-primary">
-                                    @foreach($pkg->features ?? [] as $item)
-                                        <li class="flex items-center gap-2">
-                                            <span class="material-symbols-outlined text-[15px] text-emerald-600">check</span>
-                                            <span>{{ $item }}</span>
-                                        </li>
-                                    @endforeach
-                                </ul>
+                            <div class="pt-3 border-t border-secondary-container/60 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+                                <div class="flex-1">
+                                    <span class="text-[11px] uppercase tracking-wider font-semibold text-secondary block mb-2">Item Termasuk:</span>
+                                    <ul class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-primary">
+                                        @foreach($pkg->features ?? [] as $item)
+                                            <li class="flex items-center gap-2">
+                                                <span class="material-symbols-outlined text-[15px] text-emerald-600">check</span>
+                                                <span>{{ $item }}</span>
+                                            </li>
+                                        @endforeach
+                                    </ul>
+                                </div>
+                                <div class="flex items-center gap-2 shrink-0" wire:click.stop>
+                                    <button type="button" wire:click="openPackageDetail({{ $pkg->id }})" class="px-4 py-2 rounded-xl bg-primary text-on-primary text-xs font-semibold hover:bg-neutral-800 transition-colors flex items-center gap-1.5 shadow-sm">
+                                        <span class="material-symbols-outlined text-sm">visibility</span>
+                                        <span>Lihat Detail Paket</span>
+                                    </button>
+                                </div>
                             </div>
                         </div>
                     @empty
@@ -278,6 +298,12 @@
                     <p class="text-xs text-secondary mt-1 font-medium">
                         {{ $selectedPackage ? $selectedPackage->name : 'Paket Standar' }} (Kapasitas {{ $guestCount }} Tamu)
                     </p>
+                    @if($selectedPackage)
+                        <button type="button" wire:click="openPackageDetail({{ $selectedPackage->id }})" class="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline">
+                            <span class="material-symbols-outlined text-sm">open_in_new</span>
+                            <span>Lihat Detail &amp; Foto Paket Ini</span>
+                        </button>
+                    @endif
                 </div>
 
                 <!-- Dynamic Availability Calendar (FR-11, BR-04) -->
@@ -392,4 +418,114 @@
         </aside>
 
     </div>
+
+    <!-- Package Detail & Gallery Lightbox Modal -->
+    @if($detailPackage)
+        @php
+            $modalPhotos = !empty($detailPackage->images) ? array_values($detailPackage->images) : [$vendor->image_url];
+            $activeModalPhoto = $modalPhotos[$detailPackageImageIndex] ?? $modalPhotos[0];
+            $dpAmount = (int) round($detailPackage->price * 0.30);
+            $remainingAmount = (int) $detailPackage->price - $dpAmount;
+        @endphp
+        <div class="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto" wire:click.self="closePackageDetail">
+            <div class="bg-surface-container-lowest rounded-3xl max-w-3xl w-full overflow-hidden border border-secondary-container shadow-2xl my-8">
+                <!-- Modal Header -->
+                <div class="px-6 py-4 border-b border-secondary-container/60 flex items-center justify-between gap-4 bg-surface-container-low/60">
+                    <div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="px-2.5 py-0.5 rounded-full bg-surface-container border border-secondary-container text-[10px] font-bold uppercase text-primary">
+                                Tier {{ strtoupper($detailPackage->tier ?? 'standard') }}
+                            </span>
+                            @if($detailPackage->is_popular)
+                                <span class="px-2.5 py-0.5 rounded-full bg-primary text-on-primary text-[10px] font-bold uppercase">Paling Populer</span>
+                            @endif
+                            <span class="text-xs text-secondary">{{ $vendor->name }} &bull; {{ $detailPackage->city ?? $vendor->city }}</span>
+                        </div>
+                        <h3 class="font-headline-sm text-xl sm:text-2xl font-bold text-primary font-serif mt-1">{{ $detailPackage->name }}</h3>
+                    </div>
+                    <button type="button" wire:click="closePackageDetail" class="w-9 h-9 rounded-full bg-surface-container hover:bg-surface-container-high flex items-center justify-center text-primary shrink-0">
+                        <span class="material-symbols-outlined text-lg">close</span>
+                    </button>
+                </div>
+
+                <!-- Modal Body -->
+                <div class="p-6 max-h-[78vh] overflow-y-auto space-y-6">
+                    <!-- Package Photo Viewer -->
+                    <div class="space-y-3">
+                        <div class="relative aspect-[16/9] rounded-2xl overflow-hidden bg-surface-container border border-secondary-container">
+                            <img src="{{ $activeModalPhoto }}" alt="{{ $detailPackage->name }}" class="w-full h-full object-cover">
+                            <span class="absolute bottom-3 right-3 px-3 py-1 rounded-full bg-black/70 text-white text-xs font-semibold">
+                                Foto {{ $detailPackageImageIndex + 1 }} / {{ count($modalPhotos) }}
+                            </span>
+                        </div>
+
+                        @if(count($modalPhotos) > 1)
+                            <div class="flex items-center gap-2.5 overflow-x-auto pb-1">
+                                @foreach($modalPhotos as $mIdx => $mImg)
+                                    <button type="button" wire:click="$set('detailPackageImageIndex', {{ $mIdx }})"
+                                            class="relative w-20 h-16 rounded-xl overflow-hidden shrink-0 border-2 transition-all {{ $detailPackageImageIndex === $mIdx ? 'border-primary ring-2 ring-primary' : 'border-secondary-container opacity-75 hover:opacity-100' }}">
+                                        <img src="{{ $mImg }}" alt="Thumbnail {{ $mIdx + 1 }}" class="w-full h-full object-cover">
+                                    </button>
+                                @endforeach
+                            </div>
+                        @endif
+                    </div>
+
+                    <!-- Pricing & Specs Grid -->
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div class="p-4 rounded-2xl bg-surface-container-low border border-secondary-container/70">
+                            <span class="text-[11px] uppercase tracking-wider text-secondary font-semibold block">Harga Paket</span>
+                            <span class="font-serif font-bold text-xl text-primary mt-0.5 block">{{ $detailPackage->formatted_price }}</span>
+                            <span class="text-[11px] text-secondary">Kapasitas: {{ $detailPackage->pax }} {{ $detailPackage->unit ?? 'pax' }}</span>
+                        </div>
+                        <div class="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200">
+                            <span class="text-[11px] uppercase tracking-wider text-emerald-800 font-semibold block">Uang Muka (DP 30%)</span>
+                            <span class="font-serif font-bold text-xl text-emerald-900 mt-0.5 block">Rp {{ number_format($dpAmount, 0, ',', '.') }}</span>
+                            <span class="text-[11px] text-emerald-800">Kunci tanggal di Escrow</span>
+                        </div>
+                        <div class="p-4 rounded-2xl bg-surface-container-low border border-secondary-container/70">
+                            <span class="text-[11px] uppercase tracking-wider text-secondary font-semibold block">Sisa Pelunasan (H-7)</span>
+                            <span class="font-serif font-bold text-xl text-primary mt-0.5 block">Rp {{ number_format($remainingAmount, 0, ',', '.') }}</span>
+                            <span class="text-[11px] text-secondary">70% sebelum hari acara</span>
+                        </div>
+                    </div>
+
+                    <!-- Description -->
+                    <div class="space-y-1.5">
+                        <h4 class="text-xs uppercase tracking-wider font-bold text-secondary">Deskripsi Paket Layanan</h4>
+                        <p class="text-sm text-primary leading-relaxed">{{ $detailPackage->description ?: 'Paket layanan pernikahan lengkap terkurasi.' }}</p>
+                    </div>
+
+                    <!-- Inclusions -->
+                    <div class="space-y-2.5">
+                        <h4 class="text-xs uppercase tracking-wider font-bold text-secondary">Rincian Item &amp; Fasilitas Termasuk</h4>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            @forelse($detailPackage->features ?? [] as $feat)
+                                <div class="flex items-start gap-2 p-3 rounded-xl bg-surface-container-low/70 border border-secondary-container/60 text-xs text-primary">
+                                    <span class="material-symbols-outlined text-emerald-600 text-base shrink-0">check_circle</span>
+                                    <span>{{ $feat }}</span>
+                                </div>
+                            @empty
+                                <p class="text-xs text-secondary italic">Hubungi vendor untuk detail penyesuaian item.</p>
+                            @endforelse
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Modal Footer -->
+                <div class="px-6 py-4 border-t border-secondary-container/60 bg-surface-container-low/60 flex flex-col sm:flex-row items-center justify-between gap-3">
+                    <span class="text-xs text-secondary">Tanggal dipilih: <strong class="text-primary">{{ \Carbon\Carbon::parse($bookingDate)->format('d M Y') }}</strong></span>
+                    <div class="flex items-center gap-2.5 w-full sm:w-auto">
+                        <button type="button" wire:click="closePackageDetail" class="flex-1 sm:flex-initial px-4 py-2.5 rounded-xl border border-secondary-container text-xs font-semibold text-primary hover:bg-surface-container">
+                            Tutup
+                        </button>
+                        <button type="button" wire:click="proceedToCheckout" class="flex-1 sm:flex-initial px-5 py-2.5 rounded-xl bg-primary text-on-primary text-xs font-semibold hover:bg-neutral-800 flex items-center justify-center gap-1.5 shadow-sm">
+                            <span class="material-symbols-outlined text-sm">shopping_cart_checkout</span>
+                            <span>Pilih &amp; Lanjut Checkout</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    @endif
 </div>
