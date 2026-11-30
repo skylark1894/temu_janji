@@ -174,12 +174,14 @@ class AiPlannerRagTest extends TestCase
             }
         }
 
-        // Different budgets/tiers differentiate selections when higher tiers fit
+        // Different budgets/tiers differentiate all 3 selections when higher tiers fit
         $res80 = $optimizer->optimize(80000000, 300);
-        $this->assertNotEquals(
-            collect($res80['packages']['hemat']['items'])->pluck('service_package_id')->all(),
-            collect($res80['packages']['premium']['items'])->pluck('service_package_id')->all()
-        );
+        $sigHemat = collect($res80['packages']['hemat']['items'])->pluck('service_package_id')->sort()->values()->all();
+        $sigRekom = collect($res80['packages']['rekomendasi']['items'])->pluck('service_package_id')->sort()->values()->all();
+        $sigPrem = collect($res80['packages']['premium']['items'])->pluck('service_package_id')->sort()->values()->all();
+        $this->assertNotEquals($sigHemat, $sigRekom);
+        $this->assertNotEquals($sigRekom, $sigPrem);
+        $this->assertNotEquals($sigHemat, $sigPrem);
 
         // FR-20: Too low budget returns min_budget_required & suggestions
         $low = $optimizer->optimize(20000000, 300);
@@ -269,13 +271,27 @@ class AiPlannerRagTest extends TestCase
 
         $customer = User::where('role', 'customer')->firstOrFail();
 
+        // Results MUST NOT appear before user explicitly submits the AI Planner form
         $component = Livewire::actingAs($customer)
             ->test(AiPlanner::class)
+            ->assertSet('hasSubmitted', false)
+            ->assertSet('computedPackages', [])
+            ->assertSee('Isi Form di Samping')
+            ->assertDontSee('Matriks Perbandingan Paket Real-Time')
             ->set('targetBudget', 70000000)
             ->set('guestCount', 300)
+            ->assertSet('hasSubmitted', false)
+            ->assertSet('computedPackages', [])
             ->call('generateRecommendations')
+            ->assertSet('hasSubmitted', true)
             ->assertSet('llmSource', 'gemini')
             ->assertSee('Penjelasan Gemini Paket Rekomendasi paling seimbang.');
+
+        $generatedPackages = $component->get('computedPackages');
+        $this->assertCount(3, $generatedPackages);
+        $this->assertArrayHasKey('hemat', $generatedPackages);
+        $this->assertArrayHasKey('rekomendasi', $generatedPackages);
+        $this->assertArrayHasKey('premium', $generatedPackages);
 
         $savedId = $component->get('savedRequestId');
         $this->assertNotNull($savedId);

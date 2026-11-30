@@ -4,21 +4,11 @@ namespace App\Services;
 
 use App\Models\Category;
 use App\Models\ServicePackage;
-use App\Models\Vendor;
 
 class RecommendationOptimizerService
 {
     /**
-     * Compute budget-constrained wedding packages obeying BR-01, BR-02, BR-03, BR-04, BR-05, BR-12.
-     *
-     * @param int $budget
-     * @param int $guestCount
-     * @param string|null $city
-     * @param string|null $eventDate
-     * @param string|null $theme
-     * @param array $preferences Extracted LLM preferences (priority_categories, theme, venue_type, etc.)
-     * @param array $ragScores RAG relevance maps ['packages' => [id => score], 'vendors' => [id => score]]
-     * @return array
+     * Compute 3 distinct budget-constrained wedding packages from live DB data (BR-01..BR-05, BR-12).
      */
     public function optimize(
         int $budget,
@@ -44,9 +34,12 @@ class RecommendationOptimizerService
                 ->where('status', 'active')
                 ->where(function ($q) use ($cat) {
                     $q->where('category_id', $cat->id)
-                        ->orWhereHas('vendor', function ($vq) use ($cat) {
-                            $vq->where('category', 'like', '%' . $cat->slug . '%')
-                                ->orWhere('category_id', $cat->id);
+                        ->orWhere(function ($sq) use ($cat) {
+                            $sq->whereNull('category_id')
+                                ->whereHas('vendor', function ($vq) use ($cat) {
+                                    $vq->where('category_id', $cat->id)
+                                        ->orWhere('category', 'like', '%' . $cat->slug . '%');
+                                });
                         });
                 })
                 ->where(function ($q) use ($guestCount) {
@@ -81,6 +74,9 @@ class RecommendationOptimizerService
 
                 $score = $this->scoreCandidate($pkg, $cat, $budget, $cityMatch, $theme, $preferences, $ragScores);
                 $priority = (int) ($vendor?->effectivePlan()?->catalog_priority ?? 1);
+                $images = is_array($pkg->images) && count($pkg->images) > 0
+                    ? array_values($pkg->images)
+                    : ($vendor?->image_url ? [$vendor->image_url] : []);
 
                 return [
                     'category_id' => $cat->id,
@@ -91,10 +87,13 @@ class RecommendationOptimizerService
                     'max_percent' => (float) $cat->max_budget_percent,
                     'service_package_id' => $pkg->id,
                     'package_name' => $pkg->name,
-                    'tier' => $pkg->tier,
+                    'tier' => $pkg->tier ?: 'standard',
+                    'is_popular' => (bool) $pkg->is_popular,
                     'description' => $pkg->description,
-                    'features' => $pkg->features ?? [],
+                    'features' => is_array($pkg->features) ? array_values($pkg->features) : [],
+                    'image_url' => $images[0] ?? null,
                     'pax' => (int) ($pkg->pax ?? 500),
+                    'unit' => $pkg->unit ?: 'paket',
                     'vendor_id' => $pkg->vendor_id,
                     'vendor_name' => $vendor?->name ?? 'Vendor Temu Janji',
                     'vendor_slug' => $vendor?->slug ?? '',
@@ -106,7 +105,10 @@ class RecommendationOptimizerService
                     'price' => (int) $pkg->price,
                     'fit_score' => $score,
                 ];
-            })->sortBy('price')->values();
+            })->sortBy([
+                ['price', 'asc'],
+                ['fit_score', 'desc'],
+            ])->values();
 
             // Prefer local matches first if any exist in requested city; fallback to active verified inter-city vendors
             $localMatches = $enriched->where('city_match', true)->values();
@@ -120,18 +122,18 @@ class RecommendationOptimizerService
             }
         }
 
-        // FR-20: Missing eligible vendor (due to date booked or capacity overflow) or budget below minimum required
+        // FR-20: Missing eligible vendor (due to date booked or capacity overflow)
         if (!empty($missingRequiredCategories)) {
             return [
                 'success' => false,
                 'reason' => 'availability_or_capacity',
                 'min_budget_required' => max($minPossibleTotal, $budget),
                 'shortage' => 0,
-                'message' => 'Sebagian kategori wajib (' . implode(', ', $missingRequiredCategories) . ") tidak memiliki vendor tersedia untuk {$guestCount} tamu"
+                'message' => 'Sebagian kategori wajib (' . implode(', ', $missingRequiredCategories) . ") tidak memiliki paket vendor aktif untuk {$guestCount} tamu"
                     . ($eventDate ? " pada tanggal {$eventDate}" : '') . '.',
                 'suggestions' => [
-                    'Coba sesuaikan jumlah tamu undangan agar lebih banyak paket vendor yang memenuhi kapasitas (BR-04).',
-                    'Pilih alternatif tanggal acara lain apabila tanggal tersebut sudah terkunci oleh pasangan lain.',
+                    'Coba sesuaikan jumlah tamu undangan agar lebih banyak paket vendor di katalog yang memenuhi kapasitas (BR-04).',
+                    'Pilih alternatif tanggal acara lain apabila tanggal tersebut sudah terkunci oleh pesanan lain.',
                 ],
                 'packages' => [],
                 'alternatives_by_category' => $alternativesByCategory,
@@ -146,7 +148,7 @@ class RecommendationOptimizerService
                 'min_budget_required' => $minPossibleTotal,
                 'shortage' => $shortage,
                 'message' => 'Anggaran saat ini (Rp ' . number_format($budget, 0, ',', '.')
-                    . ') belum mencukupi kombinasi minimum seluruh kategori wajib (Rp '
+                    . ') belum mencukupi kombinasi minimum seluruh kategori wajib di katalog (Rp '
                     . number_format($minPossibleTotal, 0, ',', '.') . ').',
                 'suggestions' => [
                     'Naikkan budget minimal sebesar Rp ' . number_format($shortage, 0, ',', '.') . ' hingga Rp ' . number_format($minPossibleTotal, 0, ',', '.') . '.',
@@ -158,10 +160,36 @@ class RecommendationOptimizerService
             ];
         }
 
-        // Build 3 distinct budget-compliant tiers (BR-01, BR-02, BR-05)
-        $tierHemat = $this->buildTier('hemat', $candidatesByCategory, $requiredCategories, $optionalCategories, $budget, 0.78);
-        $tierRekomendasi = $this->buildTier('rekomendasi', $candidatesByCategory, $requiredCategories, $optionalCategories, $budget, 0.91, [$tierHemat]);
-        $tierPremium = $this->buildTier('premium', $candidatesByCategory, $requiredCategories, $optionalCategories, $budget, 0.99, [$tierHemat, $tierRekomendasi]);
+        // Build 3 distinct budget-compliant tiers from live catalog data (BR-01, BR-02, BR-05)
+        $tierHemat = $this->buildTier(
+            'hemat',
+            $candidatesByCategory,
+            $requiredCategories,
+            $optionalCategories,
+            $budget,
+            $minPossibleTotal,
+            0.78
+        );
+        $tierRekomendasi = $this->buildTier(
+            'rekomendasi',
+            $candidatesByCategory,
+            $requiredCategories,
+            $optionalCategories,
+            $budget,
+            $minPossibleTotal,
+            0.90,
+            [$tierHemat]
+        );
+        $tierPremium = $this->buildTier(
+            'premium',
+            $candidatesByCategory,
+            $requiredCategories,
+            $optionalCategories,
+            $budget,
+            $minPossibleTotal,
+            1.00,
+            [$tierHemat, $tierRekomendasi]
+        );
 
         return [
             'success' => true,
@@ -186,14 +214,21 @@ class RecommendationOptimizerService
         $requiredCategories,
         $optionalCategories,
         int $maxBudget,
+        int $minPossibleTotal,
         float $targetRatio,
         array $existingTiers = []
     ): array {
-        $targetCost = (int) round($maxBudget * $targetRatio);
+        $headroom = max(0, $maxBudget - $minPossibleTotal);
+        $ceiling = match ($tierName) {
+            'hemat' => min($maxBudget, max($minPossibleTotal, (int) round($maxBudget * 0.78))),
+            'rekomendasi' => min($maxBudget, max((int) round($maxBudget * $targetRatio), $minPossibleTotal + (int) round($headroom * 0.58))),
+            default => $maxBudget,
+        };
+
         $selectedByCat = [];
         $totalCost = 0;
 
-        // 1. Initialize with cheapest package for every required category (guaranteed <= $maxBudget)
+        // 1. Start with lowest-priced valid package per required category (guaranteed <= $maxBudget)
         foreach ($requiredCategories as $cat) {
             $pool = $candidatesByCategory[$cat->id] ?? collect();
             if ($pool->isEmpty()) {
@@ -204,7 +239,7 @@ class RecommendationOptimizerService
             $totalCost += (int) $cheapest['price'];
         }
 
-        // 2. For rekomendasi & premium, include best-fitting optional category first if comfortably affordable (BR-02)
+        // 2. Include optional categories for rekomendasi & premium when within ceiling (BR-02)
         if ($tierName !== 'hemat') {
             foreach ($optionalCategories as $cat) {
                 $pool = $candidatesByCategory[$cat->id] ?? collect();
@@ -212,21 +247,35 @@ class RecommendationOptimizerService
                     continue;
                 }
                 $opt = $pool->first();
-                if ($totalCost + (int) $opt['price'] <= min($maxBudget, $targetCost)) {
+                if ($totalCost + (int) $opt['price'] <= $ceiling) {
                     $selectedByCat[$cat->id] = $opt;
                     $totalCost += (int) $opt['price'];
                 }
             }
         }
 
-        // 3. Deterministically upgrade items toward targetCost while strictly respecting $maxBudget (BR-01)
+        // 3. Upgrade categories prioritized by fit_score, user preferences & tier quality
         if ($tierName !== 'hemat') {
-            // Multiple passes so multi-category upgrades distribute balancedly within BR-05 ratios
-            $passLimit = $tierName === 'premium' ? 4 : 3;
+            $passLimit = $tierName === 'premium' ? 5 : 3;
             for ($pass = 0; $pass < $passLimit; $pass++) {
                 $upgraded = false;
-                // Sort selected categories so items below their BR-05 ideal max or with higher fit score upgrade fairly
-                foreach ($selectedByCat as $catId => $currentItem) {
+
+                // Order categories by best upgrade fit_score so user's preferred/theme-matching categories upgrade first
+                $orderedCatIds = collect(array_keys($selectedByCat))->sortByDesc(function ($catId) use ($candidatesByCategory, $selectedByCat, $tierName) {
+                    $pool = $candidatesByCategory[$catId] ?? collect();
+                    $current = $selectedByCat[$catId];
+                    $idx = $pool->search(fn ($c) => $c['service_package_id'] === $current['service_package_id']);
+                    $next = $idx !== false ? $pool->get($idx + 1) : null;
+                    if (!$next) {
+                        return -1;
+                    }
+                    $popularBoost = ($tierName === 'rekomendasi' && !empty($next['is_popular'])) ? 0.08 : 0.0;
+                    $priorityBoost = ($next['catalog_priority'] ?? 1) * 0.02;
+                    return (float) $next['fit_score'] + $popularBoost + $priorityBoost;
+                })->values();
+
+                foreach ($orderedCatIds as $catId) {
+                    $currentItem = $selectedByCat[$catId];
                     $pool = $candidatesByCategory[$catId] ?? collect();
                     if ($pool->count() <= 1) {
                         continue;
@@ -234,18 +283,12 @@ class RecommendationOptimizerService
 
                     $currentIdx = $pool->search(fn ($c) => $c['service_package_id'] === $currentItem['service_package_id']);
                     $nextCandidate = $currentIdx !== false ? $pool->get($currentIdx + 1) : null;
-
                     if (!$nextCandidate) {
                         continue;
                     }
 
                     $delta = (int) $nextCandidate['price'] - (int) $currentItem['price'];
-                    if ($delta <= 0) {
-                        continue;
-                    }
-
-                    $ceiling = $tierName === 'premium' ? $maxBudget : min($maxBudget, $targetCost);
-                    if ($totalCost + $delta <= $ceiling) {
+                    if ($delta > 0 && ($totalCost + $delta) <= $ceiling) {
                         $selectedByCat[$catId] = $nextCandidate;
                         $totalCost += $delta;
                         $upgraded = true;
@@ -256,14 +299,14 @@ class RecommendationOptimizerService
                     break;
                 }
             }
-        } elseif ($totalCost < $targetCost) {
-            // Give hemat at most 1 modest upgrade only if very far below budget AND keeps room > 18%
+        } elseif ($totalCost < (int) round($maxBudget * 0.62)) {
+            // Keep Hemat lean, allowing at most 1 modest upgrade only when budget is very generous
             foreach ($selectedByCat as $catId => $currentItem) {
                 $pool = $candidatesByCategory[$catId] ?? collect();
                 $nextCandidate = $pool->get(1);
                 if ($nextCandidate) {
                     $delta = (int) $nextCandidate['price'] - (int) $currentItem['price'];
-                    if ($delta > 0 && ($totalCost + $delta) <= (int) round($maxBudget * 0.80)) {
+                    if ($delta > 0 && ($totalCost + $delta) <= (int) round($maxBudget * 0.72)) {
                         $selectedByCat[$catId] = $nextCandidate;
                         $totalCost += $delta;
                         break;
@@ -272,27 +315,21 @@ class RecommendationOptimizerService
             }
         }
 
-        // 4. Differentiate tier signature vs previous tiers when another valid upgrade fits inside $maxBudget
-        $signature = $this->tierSignature($selectedByCat);
+        // 4. Guarantee distinct combination vs earlier tiers whenever any valid alternative fits <= $maxBudget
         $existingSignatures = array_map(
             fn ($t) => collect($t['items'] ?? [])->pluck('service_package_id')->sort()->implode(','),
             $existingTiers
         );
 
-        if (in_array($signature, $existingSignatures, true)) {
-            foreach ($selectedByCat as $catId => $currentItem) {
-                $pool = $candidatesByCategory[$catId] ?? collect();
-                $currentIdx = $pool->search(fn ($c) => $c['service_package_id'] === $currentItem['service_package_id']);
-                $nextCandidate = $currentIdx !== false ? $pool->get($currentIdx + 1) : null;
-                if ($nextCandidate) {
-                    $delta = (int) $nextCandidate['price'] - (int) $currentItem['price'];
-                    if ($totalCost + $delta <= $maxBudget) {
-                        $selectedByCat[$catId] = $nextCandidate;
-                        $totalCost += $delta;
-                        break;
-                    }
-                }
-            }
+        if (in_array($this->tierSignature($selectedByCat), $existingSignatures, true)) {
+            [$selectedByCat, $totalCost] = $this->differentiateSelection(
+                $selectedByCat,
+                $totalCost,
+                $candidatesByCategory,
+                $optionalCategories,
+                $maxBudget,
+                $existingSignatures
+            );
         }
 
         // 5. Hard safety assertion (BR-01): NEVER exceed $maxBudget
@@ -325,20 +362,20 @@ class RecommendationOptimizerService
         $tierMetadata = match ($tierName) {
             'hemat' => [
                 'name' => 'Paket Hemat',
-                'badge' => 'Nilai Maksimal',
-                'desc' => 'Kombinasi efisien seluruh kategori wajib dengan vendor terverifikasi, menyisakan cadangan dana terbesar.',
+                'badge' => 'Pilihan Ekonomis',
+                'desc' => 'Kombinasi paling efisien seluruh kategori wajib dari katalog aktif dengan sisa dana cadangan terbesar.',
                 'score' => $matchScore,
             ],
             'premium' => [
                 'name' => 'Paket Premium',
-                'badge' => 'Eksklusif & Maksimal',
-                'desc' => 'Pemanfaatan anggaran optimal untuk layanan tier terbaik & fasilitas terlengkap tetap di bawah batas budget.',
+                'badge' => 'Eksklusif & Lengkap',
+                'desc' => 'Pemanfaatan anggaran optimal untuk layanan tier tertinggi & kategori pelengkap tetap di bawah batas budget.',
                 'score' => $matchScore,
             ],
             default => [
                 'name' => 'Paket Rekomendasi',
                 'badge' => 'Paling Seimbang',
-                'desc' => 'Kurasi paling seimbang antara estetika dekorasi, kapasitas katering memadai, dan kenyamanan venue.',
+                'desc' => 'Kurasi paling ideal yang menyeimbangkan kualitas vendor, kecocokan konsep acara, dan efisiensi anggaran.',
                 'score' => $matchScore,
             ],
         };
@@ -350,6 +387,51 @@ class RecommendationOptimizerService
             'usage_percent' => $usagePercent,
             'items' => $items,
         ]);
+    }
+
+    protected function differentiateSelection(
+        array $selectedByCat,
+        int $totalCost,
+        array $candidatesByCategory,
+        $optionalCategories,
+        int $maxBudget,
+        array $existingSignatures
+    ): array {
+        // 1. Try adding an unselected optional category if affordable
+        foreach ($optionalCategories as $optCat) {
+            if (isset($selectedByCat[$optCat->id])) {
+                continue;
+            }
+            $pool = $candidatesByCategory[$optCat->id] ?? collect();
+            $optItem = $pool->first();
+            if ($optItem && ($totalCost + (int) $optItem['price']) <= $maxBudget) {
+                $trial = $selectedByCat;
+                $trial[$optCat->id] = $optItem;
+                if (!in_array($this->tierSignature($trial), $existingSignatures, true)) {
+                    return [$trial, $totalCost + (int) $optItem['price']];
+                }
+            }
+        }
+
+        // 2. Try upgrading any single category to another candidate in its pool that yields a unique signature
+        foreach ($selectedByCat as $catId => $currentItem) {
+            $pool = $candidatesByCategory[$catId] ?? collect();
+            foreach ($pool as $candidate) {
+                if ($candidate['service_package_id'] === $currentItem['service_package_id']) {
+                    continue;
+                }
+                $newCost = $totalCost - (int) $currentItem['price'] + (int) $candidate['price'];
+                if ($newCost <= $maxBudget) {
+                    $trial = $selectedByCat;
+                    $trial[$catId] = $candidate;
+                    if (!in_array($this->tierSignature($trial), $existingSignatures, true)) {
+                        return [$trial, $newCost];
+                    }
+                }
+            }
+        }
+
+        return [$selectedByCat, $totalCost];
     }
 
     protected function tierSignature(array $selectedByCat): string

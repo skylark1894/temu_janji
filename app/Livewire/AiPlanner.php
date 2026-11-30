@@ -2,10 +2,12 @@
 
 namespace App\Livewire;
 
+use App\Models\Category;
 use App\Models\Recommendation;
 use App\Models\RecommendationItem;
 use App\Models\RecommendationRequest;
 use App\Models\ServicePackage;
+use App\Models\Vendor;
 use App\Services\LlmService;
 use App\Services\RagService;
 use App\Services\RecommendationOptimizerService;
@@ -19,11 +21,14 @@ class AiPlanner extends Component
     public $guestCount = 300;
     public $city = 'all';
     public $eventDate;
-    public $conceptNotes = 'Tema rustic outdoor dengan sentuhan botanical hangat. Katering prasmanan nusantara modern untuk 300 porsi, live acoustic intimate, dan pencahayaan fairy lights romantis.';
+    public $conceptNotes = '';
 
     public $selectedTheme = 'Rustic';
     public $selectedVenueType = 'Outdoor Garden';
     public $selectedPackage = 'rekomendasi';
+
+    // Results only appear after explicit form submit (or loading saved history)
+    public bool $hasSubmitted = false;
 
     // AI & RAG State
     public array $extractedPreferences = [];
@@ -46,12 +51,12 @@ class AiPlanner extends Component
     public $aiAnswers = [];
 
     protected $queryString = [
-        'targetBudget' => ['as' => 'budget'],
-        'guestCount' => ['as' => 'guests'],
-        'city' => ['as' => 'city'],
+        'targetBudget' => ['as' => 'budget', 'except' => 80000000],
+        'guestCount' => ['as' => 'guests', 'except' => 300],
+        'city' => ['as' => 'city', 'except' => 'all'],
     ];
 
-    public function mount(RagService $rag, RecommendationOptimizerService $optimizer): void
+    public function mount(): void
     {
         $this->eventDate = now()->addMonths(2)->toDateString();
 
@@ -67,81 +72,62 @@ class AiPlanner extends Component
         if (request()->filled('event_date')) {
             $this->eventDate = (string) request('event_date');
         }
-
-        $this->refreshLocalPlan($rag, $optimizer);
     }
 
     protected function mapCityInput(string $input): string
     {
-        $lower = strtolower(trim($input));
-        if (in_array($lower, ['all', 'semua', 'semua kota'], true)) {
+        $trimmed = trim($input);
+        $lower = strtolower($trimmed);
+        if ($trimmed === '' || in_array($lower, ['all', 'semua', 'semua kota'], true)) {
             return 'all';
         }
-        if ($lower === 'jkt' || str_contains($lower, 'jakarta')) {
-            return 'jkt';
+        if ($lower === 'jkt') {
+            return 'Jakarta';
         }
-        if ($lower === 'bdg' || str_contains($lower, 'bandung')) {
-            return 'bdg';
+        if ($lower === 'bdg') {
+            return 'Bandung';
         }
-        if (str_contains($lower, 'bali')) {
-            return 'bali';
+        if ($lower === 'jog') {
+            return 'Yogyakarta';
         }
-        if ($lower === 'jog' || str_contains($lower, 'yogyakarta') || str_contains($lower, 'jogja')) {
-            return 'jog';
-        }
-        return 'all';
-    }
-
-    public function updatedTargetBudget(): void
-    {
-        $this->targetBudget = max(10000000, (int) $this->targetBudget);
-        $this->customOverrides = [];
-        $this->refreshLocalPlan();
-    }
-
-    public function updatedGuestCount(): void
-    {
-        $this->guestCount = max(20, (int) $this->guestCount);
-        $this->customOverrides = [];
-        $this->refreshLocalPlan();
-    }
-
-    public function updatedCity(): void
-    {
-        $this->customOverrides = [];
-        $this->refreshLocalPlan();
-    }
-
-    public function updatedEventDate(): void
-    {
-        $this->customOverrides = [];
-        $this->refreshLocalPlan();
+        return $trimmed;
     }
 
     public function setBudget($amount): void
     {
         $this->targetBudget = max(10000000, (int) $amount);
-        $this->customOverrides = [];
-        $this->refreshLocalPlan();
     }
 
     public function toggleTheme($theme): void
     {
         $this->selectedTheme = $theme;
-        $this->refreshLocalPlan();
     }
 
     public function toggleVenueType($type): void
     {
         $this->selectedVenueType = $type;
-        $this->refreshLocalPlan();
     }
 
-    public function applyMinimumBudget(int $minBudget): void
-    {
+    public function applyMinimumBudget(
+        int $minBudget,
+        LlmService $llm,
+        RagService $rag,
+        RecommendationOptimizerService $optimizer
+    ): void {
         $this->targetBudget = max(10000000, $minBudget);
+        $this->generateRecommendations($llm, $rag, $optimizer);
+    }
+
+    public function resetPlanner(): void
+    {
+        $this->hasSubmitted = false;
+        $this->optimizationResult = [];
+        $this->ragSources = [];
+        $this->extractedPreferences = [];
         $this->customOverrides = [];
-        $this->refreshLocalPlan();
+        $this->validationError = null;
+        $this->fallbackNotice = null;
+        $this->savedRequestId = null;
     }
 
     public function refreshLocalPlan(
@@ -152,6 +138,8 @@ class AiPlanner extends Component
     ): void {
         $rag = $rag ?: app(RagService::class);
         $optimizer = $optimizer ?: app(RecommendationOptimizerService::class);
+
+        $rag->syncKnowledgeBase(false);
 
         $semanticQuery = trim("{$this->selectedTheme} {$this->selectedVenueType} {$this->conceptNotes}");
         $cityName = $this->city === 'all' ? null : $this->getCityName();
@@ -170,7 +158,7 @@ class AiPlanner extends Component
             $ragScores = $rag->getPackageRelevanceMap($semanticQuery, $filters);
         }
 
-        $opt = $optimizer->optimize(
+        $this->optimizationResult = $optimizer->optimize(
             (int) $this->targetBudget,
             max(20, (int) $this->guestCount),
             $cityName,
@@ -179,12 +167,10 @@ class AiPlanner extends Component
             $preferences,
             $ragScores
         );
-
-        $this->optimizationResult = $opt;
     }
 
     /**
-     * Full RAG + Gemini AI Pipeline (FR-13..FR-20, FR-23, BR-01..BR-05, BR-12).
+     * Full RAG + Gemini AI Pipeline triggered ONLY when user submits the form (FR-13..FR-20, FR-23, BR-01..BR-05, BR-12).
      */
     public function generateRecommendations(
         LlmService $llm,
@@ -218,7 +204,14 @@ class AiPlanner extends Component
             return;
         }
 
-        $semanticQuery = trim("{$this->selectedTheme} {$this->selectedVenueType} {$this->conceptNotes}");
+        // Sync active vendors & service packages from DB so recommendations always match live catalog data
+        $rag->syncKnowledgeBase(false);
+
+        $effectivePromptText = trim((string) $this->conceptNotes) !== ''
+            ? trim((string) $this->conceptNotes)
+            : "Pernikahan konsep {$this->selectedTheme} ({$this->selectedVenueType}) untuk {$guests} tamu di " . $this->getCityName();
+
+        $semanticQuery = trim("{$this->selectedTheme} {$this->selectedVenueType} {$effectivePromptText}");
         $normalizedCity = $optimizer->normalizeCity($this->city);
         $filters = [
             'city' => $normalizedCity,
@@ -232,26 +225,20 @@ class AiPlanner extends Component
 
         // 2. Gemini preference extraction (FR-14) with graceful fallback (FR-15)
         $prefs = $llm->extractPreferences(
-            (string) $this->conceptNotes,
+            $effectivePromptText,
             ['theme' => $this->selectedTheme, 'venue_type' => $this->selectedVenueType],
             $this->ragSources
         );
 
         $this->extractedPreferences = $prefs;
-        if (!empty($prefs['theme'])) {
-            $this->selectedTheme = $prefs['theme'];
-        }
-        if (!empty($prefs['venue_type'])) {
-            $this->selectedVenueType = $prefs['venue_type'];
-        }
 
-        // 3. Constraint Optimizer (BR-01..BR-05, BR-12 - AI never dictates prices)
+        // 3. Constraint Optimizer building 3 distinct tiers from live DB (BR-01..BR-05, BR-12)
         $opt = $optimizer->optimize(
             $budget,
             $guests,
             $this->city === 'all' ? null : $this->getCityName(),
             $this->eventDate,
-            $this->selectedTheme,
+            $prefs['theme'] ?? $this->selectedTheme,
             $prefs,
             $ragScores
         );
@@ -275,20 +262,21 @@ class AiPlanner extends Component
             $this->llmModel = $expBatch['model'] ?: ($prefs['model'] ?? '');
 
             if (!$usedGemini) {
-                $this->fallbackNotice = 'Layanan AI Gemini sedang tidak tersedia atau melebihi batas kuota; rekomendasi tetap dihitung akurat menggunakan input form dan data katalog terverifikasi (FR-15).';
+                $this->fallbackNotice = 'Layanan AI Gemini sedang tidak tersedia atau melebihi batas kuota; 3 paket rekomendasi tetap dihitung akurat berdasarkan data katalog aktif (FR-15).';
             }
 
             // 5. Persist recommendation history (FR-23)
-            $this->persistRecommendationHistory($opt, $prefs);
+            $this->persistRecommendationHistory($opt, $prefs, $effectivePromptText);
         } else {
             $this->llmSource = ($prefs['source'] ?? 'fallback') === 'gemini' ? 'gemini' : 'fallback';
             $this->llmModel = $prefs['model'] ?? '';
         }
 
         $this->optimizationResult = $opt;
+        $this->hasSubmitted = true;
     }
 
-    protected function persistRecommendationHistory(array $opt, array $prefs): void
+    protected function persistRecommendationHistory(array $opt, array $prefs, string $promptText): void
     {
         $reqRecord = RecommendationRequest::create([
             'user_id' => Auth::id(),
@@ -296,7 +284,7 @@ class AiPlanner extends Component
             'guest_count' => (int) $this->guestCount,
             'event_date' => $this->eventDate,
             'city' => $this->getCityName(),
-            'raw_text' => (string) $this->conceptNotes,
+            'raw_text' => $promptText,
             'extracted_params' => $prefs,
         ]);
 
@@ -384,7 +372,7 @@ class AiPlanner extends Component
         $this->guestCount = (int) $req->guest_count;
         $this->city = $this->mapCityInput((string) $req->city);
         $this->eventDate = $req->event_date?->toDateString() ?: now()->addMonths(2)->toDateString();
-        $this->conceptNotes = (string) ($req->raw_text ?: $this->conceptNotes);
+        $this->conceptNotes = (string) ($req->raw_text ?: '');
 
         $prefs = is_array($req->extracted_params) ? $req->extracted_params : [];
         $this->extractedPreferences = $prefs;
@@ -403,13 +391,19 @@ class AiPlanner extends Component
                 }
             }
         }
+
+        $this->hasSubmitted = true;
     }
 
     /**
-     * Computed tiers with FR-21 custom swaps applied.
+     * Computed tiers with FR-21 custom swaps applied. Returns empty array until user submits form.
      */
     public function getComputedPackagesProperty(): array
     {
+        if (!$this->hasSubmitted) {
+            return [];
+        }
+
         $basePackages = $this->optimizationResult['packages'] ?? [];
         $altsByCat = $this->optimizationResult['alternatives_by_category'] ?? [];
         $budget = (int) $this->targetBudget;
@@ -467,6 +461,8 @@ class AiPlanner extends Component
             return;
         }
 
+        $rag->syncKnowledgeBase(false);
+
         $queryWithContext = $q . ' ' . $this->selectedTheme . ' ' . $this->getCityName();
         $chunks = $rag->retrieve($queryWithContext, [
             'city' => app(RecommendationOptimizerService::class)->normalizeCity($this->city),
@@ -478,7 +474,7 @@ class AiPlanner extends Component
         $activeSummary = $recPkg
             ? 'Paket Rekomendasi Rp ' . number_format((int) $recPkg['total_price'], 0, ',', '.')
                 . ' (' . collect($recPkg['items'] ?? [])->map(fn ($i) => $i['vendor_name'])->implode(', ') . ')'
-            : 'Belum ada paket yang memenuhi budget saat ini';
+            : 'Pengguna sedang menyusun parameter rencana pernikahan';
 
         $res = $llm->answerWeddingQuestion($q, [
             'budget' => (int) $this->targetBudget,
@@ -511,7 +507,7 @@ class AiPlanner extends Component
         $tier = $packages[$tierKey] ?? reset($packages);
 
         if (!$tier || empty($tier['items'])) {
-            $this->validationError = 'Belum ada kombinasi paket yang siap dipesan untuk anggaran saat ini.';
+            $this->validationError = 'Silakan klik Susun Rekomendasi terlebih dahulu sebelum melanjutkan ke checkout.';
             return null;
         }
 
@@ -524,7 +520,7 @@ class AiPlanner extends Component
             'city_name' => $this->getCityName(),
             'event_date' => $this->eventDate,
             'theme' => $this->selectedTheme,
-            'notes' => trim($this->conceptNotes),
+            'notes' => trim((string) $this->conceptNotes),
             'items' => array_values($tier['items']),
         ]);
 
@@ -540,12 +536,15 @@ class AiPlanner extends Component
 
     public function getCityName(): string
     {
+        if (empty($this->city) || $this->city === 'all') {
+            return 'Semua Kota';
+        }
         return match ($this->city) {
-            'bdg' => 'Bandung & Lembang',
-            'bali' => 'Bali Sanctuary',
-            'jog' => 'Yogyakarta Heritage',
-            'jkt' => 'Jakarta Selatan & Sekitar',
-            default => 'Semua Kota (Prioritas Rekanan Terbaik)',
+            'bdg' => 'Bandung',
+            'bali' => 'Bali',
+            'jog' => 'Yogyakarta',
+            'jkt' => 'Jakarta',
+            default => (string) $this->city,
         };
     }
 
@@ -567,10 +566,25 @@ class AiPlanner extends Component
                 ->get()
             : collect();
 
+        $availableCities = Vendor::active()
+            ->distinct()
+            ->pluck('city')
+            ->filter()
+            ->values()
+            ->all();
+
+        $catalogStats = [
+            'vendors' => Vendor::active()->count(),
+            'packages' => ServicePackage::active()->whereHas('vendor', fn ($q) => $q->where('status', 'active'))->count(),
+            'categories' => Category::count(),
+        ];
+
         return view('livewire.ai-planner', [
             'packages' => $this->computedPackages,
             'alternatives' => $this->swapAlternatives,
             'histories' => $histories,
+            'availableCities' => $availableCities,
+            'catalogStats' => $catalogStats,
         ])->layout('components.layouts.app', [
             'title' => 'AI Wedding Planner - Kurasi Paket Pernikahan RAG & Gemini'
         ]);
